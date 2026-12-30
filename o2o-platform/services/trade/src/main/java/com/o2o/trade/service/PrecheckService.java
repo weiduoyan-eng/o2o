@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.o2o.common.BizException;
 import com.o2o.common.ErrorCode;
+import com.o2o.common.DeliveryPoint;
 import com.o2o.trade.dto.PrecheckRequest;
 import com.o2o.trade.dto.PrecheckResponse;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,10 +30,6 @@ import java.util.Map;
 public class PrecheckService {
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("H:mm");
-    private static final double EARTH_RADIUS_M = 6371000.0;
-    private static final BigDecimal FREE_DELIVERY_THRESHOLD = new BigDecimal("29.00");
-    private static final BigDecimal NEAR_DELIVERY_FEE = new BigDecimal("5.00");
-    private static final BigDecimal FAR_DELIVERY_FEE = new BigDecimal("8.00");
     private static final BigDecimal ZERO = new BigDecimal("0.00");
 
     private final JdbcTemplate jdbc;
@@ -48,11 +45,7 @@ public class PrecheckService {
                 || request.getLng() == null || request.getLat() == null) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "items, lng and lat are required");
         }
-        double lng = request.getLng().doubleValue();
-        double lat = request.getLat().doubleValue();
-        if (lng < -180 || lng > 180 || lat < -90 || lat > 90) {
-            throw new BizException(ErrorCode.INVALID_PARAMETER, "invalid lng/lat");
-        }
+        var point = new DeliveryPoint(request.getLng().doubleValue(), request.getLat().doubleValue());
 
         Map<String, Integer> qtyBySku = new LinkedHashMap<>();
         for (PrecheckRequest.CartItem item : request.getItems()) {
@@ -78,35 +71,7 @@ public class PrecheckService {
         }
         amount = amount.setScale(2, RoundingMode.HALF_UP);
 
-        List<Warehouse> warehouses = jdbc.query(
-                "SELECT id, name, lng, lat, radius, business_hours FROM t_warehouse "
-                        + "WHERE deleted = 0 AND status = 'ONLINE' AND audit_result = 'PASS'",
-                (rs, n) -> new Warehouse(rs.getLong("id"), rs.getString("name"),
-                        rs.getBigDecimal("lng"), rs.getBigDecimal("lat"),
-                        rs.getInt("radius"), rs.getString("business_hours")));
-
-        LocalTime now = LocalTime.now();
-        List<Candidate> locationCandidates = new ArrayList<>();
-        for (Warehouse w : warehouses) {
-            if (!isOpen(w.businessHours(), now)) {
-                continue;
-            }
-            double distanceKm = haversineMeters(lng, lat, w.lng().doubleValue(), w.lat().doubleValue()) / 1000.0;
-            if (distanceKm * 1000 > w.radius()) {
-                continue;
-            }
-            boolean covered = jdbc.query(
-                    "SELECT polygon_json FROM t_fence WHERE warehouse_id = ? AND enabled = 1 AND deleted = 0",
-                    (rs, n) -> parsePolygon(rs.getString("polygon_json")), w.id())
-                    .stream().anyMatch(polygon -> pointInPolygon(lng, lat, polygon));
-            if (covered) {
-                locationCandidates.add(new Candidate(w, distanceKm));
-            }
-        }
-        if (locationCandidates.isEmpty()) {
-            throw new BizException(ErrorCode.NO_AVAILABLE_WAREHOUSE, "NO_AVAILABLE_WAREHOUSE");
-        }
-
+        List<Candidate> locationCandidates = candidates(point, null);
         List<Candidate> stockCandidates = new ArrayList<>();
         for (Candidate c : locationCandidates) {
             Map<String, Integer> stock = new HashMap<>();
@@ -126,16 +91,58 @@ public class PrecheckService {
         Candidate best = stockCandidates.stream()
                 .min(Comparator.comparingDouble(Candidate::distanceKm))
                 .orElseThrow();
-        double distanceKm = Math.round(best.distanceKm() * 10) / 10.0;
         int etaMinutes = (int) Math.min(60, Math.max(20, Math.round(12 + best.distanceKm() * 8)));
         String etaText = "下单立即" + (int) (Math.ceil(etaMinutes / 10.0) * 10) + "分钟送达";
-        BigDecimal deliveryFee = amount.compareTo(FREE_DELIVERY_THRESHOLD) >= 0
-                ? ZERO : (distanceKm <= 3 ? NEAR_DELIVERY_FEE : FAR_DELIVERY_FEE);
+        BigDecimal deliveryFee = DeliveryPoint.fee(amount, best.distanceKm());
         BigDecimal payAmount = amount.add(deliveryFee).subtract(ZERO).setScale(2, RoundingMode.HALF_UP);
 
         return new PrecheckResponse(true, String.valueOf(best.warehouse().id()), best.warehouse().name(),
                 etaText, deliveryFee.toPlainString(), amount.toPlainString(),
                 ZERO.toPlainString(), payAmount.toPlainString());
+    }
+
+    double requireServiceable(long warehouseId, Map<String, Object> address) {
+        return candidates(DeliveryPoint.fromAddress(address), warehouseId).get(0).distanceKm();
+    }
+
+    private List<Candidate> candidates(DeliveryPoint point, Long warehouseId) {
+        List<Warehouse> warehouses = jdbc.query(
+                "SELECT id, name, lng, lat, radius, business_hours FROM t_warehouse "
+                        + "WHERE deleted = 0 AND status = 'ONLINE' AND audit_result = 'PASS'"
+                        + (warehouseId == null ? "" : " AND id = ?"),
+                (rs, n) -> new Warehouse(rs.getLong("id"), rs.getString("name"),
+                        rs.getBigDecimal("lng"), rs.getBigDecimal("lat"),
+                        rs.getInt("radius"), rs.getString("business_hours")),
+                warehouseId == null ? new Object[0] : new Object[]{warehouseId});
+
+        LocalTime now = LocalTime.now(java.time.ZoneId.of("Asia/Shanghai"));
+        List<Candidate> locationCandidates = new ArrayList<>();
+        for (Warehouse w : warehouses) {
+            if (!isOpen(w.businessHours(), now)) {
+                continue;
+            }
+            if (point == null) {
+                // Older clients send a text-only address. Preserve the original short-distance fee.
+                locationCandidates.add(new Candidate(w, 0));
+                continue;
+            }
+            double distanceKm = point.distanceKm(w.lng().doubleValue(), w.lat().doubleValue());
+            if (distanceKm * 1000 > w.radius()) {
+                continue;
+            }
+            boolean covered = jdbc.query(
+                    "SELECT polygon_json FROM t_fence WHERE warehouse_id = ? AND enabled = 1 AND deleted = 0",
+                    (rs, n) -> parsePolygon(rs.getString("polygon_json")), w.id())
+                    .stream().anyMatch(polygon -> pointInPolygon(point.lng(), point.lat(), polygon));
+            if (covered) {
+                locationCandidates.add(new Candidate(w, distanceKm));
+            }
+        }
+        if (locationCandidates.isEmpty()) {
+            throw new BizException(ErrorCode.NO_AVAILABLE_WAREHOUSE, "NO_AVAILABLE_WAREHOUSE");
+        }
+
+        return locationCandidates;
     }
 
     private Map<String, BigDecimal> loadPrices(Iterable<String> skuIds) {
@@ -187,15 +194,6 @@ public class PrecheckService {
         } catch (RuntimeException e) {
             return false;
         }
-    }
-
-    private static double haversineMeters(double lng1, double lat1, double lng2, double lat2) {
-        double dLat = Math.toRadians(lat2 - lat1);
-        double dLng = Math.toRadians(lng2 - lng1);
-        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
-        return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     private record Warehouse(long id, String name, BigDecimal lng, BigDecimal lat,

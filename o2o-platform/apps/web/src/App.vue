@@ -952,7 +952,8 @@ async function handleCreateOrder(itemsJson = orderItems.value, key = orderKey.va
       address: {
         receiver: orderReceiver.value,
         phone: orderPhone.value,
-        detail: orderDetail.value
+        detail: orderDetail.value,
+        location: { lng: Number(precheckLng.value), lat: Number(precheckLat.value) }
       },
       greetingCard: orderGreetingCard.value || undefined
     }, key)
@@ -1620,6 +1621,7 @@ async function handleEscalate(scenario = null) {
       escRaw.value = JSON.stringify(r.data, null, 2)
       if (r.ok) {
         const desc = {
+          AUTO_CHECK: r.data.data?.actions?.join('、') || '当前没有待执行动作',
           VOICE_CALL: '仓库接单超时 → 语音外呼（MOCK_DIALED）',
           ADD_TIP: '骑手发单超时 → 配置中心金额追加小费（¥2.00）',
           SWITCH_PROVIDER: '骑手发单超时 → 切换备用运力重发（PAOTUI-A → PAOTUI-B）'
@@ -3446,6 +3448,12 @@ async function copyToken() {
             <input v-model="orderPhone" placeholder="138****8888" />
           </div>
         </label>
+        <label class="field"><span>收货经纬度（与预检同步）</span>
+          <div class="key-row">
+            <input v-model="precheckLng" aria-label="收货经度" placeholder="113.95" />
+            <input v-model="precheckLat" aria-label="收货纬度" placeholder="22.54" />
+          </div>
+        </label>
         <label class="field"><span>详细地址</span><input v-model="orderDetail" placeholder="深圳市南山区科技园南区 A1 栋 1001" /></label>
       </div>
       <div class="fence-filters">
@@ -3947,7 +3955,8 @@ async function copyToken() {
       <div class="fence-filters">
         <label class="field"><span>配送单号 deliveryNo</span><input v-model="escDeliveryNo" placeholder="D20261222..." /></label>
         <label class="field"><span>动作 action</span>
-          <select v-model="escAction">
+          <select v-model="escAction" @change="escReason = escAction === 'AUTO_CHECK' ? 'SCHEDULED' : escAction === 'VOICE_CALL' ? 'WAREHOUSE_TIMEOUT' : 'RIDER_TIMEOUT'">
+            <option value="AUTO_CHECK">AUTO_CHECK（检查到期动作）</option>
             <option value="VOICE_CALL">VOICE_CALL（语音外呼）</option>
             <option value="ADD_TIP">ADD_TIP（追加小费）</option>
             <option value="SWITCH_PROVIDER">SWITCH_PROVIDER（切换备用运力）</option>
@@ -3956,6 +3965,7 @@ async function copyToken() {
         </label>
         <label class="field"><span>原因 reason</span>
           <select v-model="escReason">
+            <option value="SCHEDULED">SCHEDULED（按服务端时间检查）</option>
             <option value="WAREHOUSE_TIMEOUT">WAREHOUSE_TIMEOUT（仓库接单超时）</option>
             <option value="RIDER_TIMEOUT">RIDER_TIMEOUT（骑手发单超时）</option>
           </select>
@@ -3969,7 +3979,7 @@ async function copyToken() {
         </label>
       </div>
       <div class="fence-filters">
-        <label class="field"><span>Idempotency-Key（可选）</span><input v-model="escKey" placeholder="留空则不做持久化幂等" /></label>
+        <label class="field"><span>Idempotency-Key（可选）</span><input v-model="escKey" placeholder="留空自动生成新的 UUID" /></label>
         <label class="field"><span>备用运力失败注入 X-Mock-Fail-Provider</span>
           <select v-model="escFailProvider">
             <option value="">不注入（切换成功）</option>

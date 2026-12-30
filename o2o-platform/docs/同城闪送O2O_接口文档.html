@@ -9,7 +9,7 @@ b,a{color:#07665d}code,pre{font:14px/1.6 Consolas,monospace}pre{background:#1024
 input{width:100%;box-sizing:border-box;padding:14px;border:1px solid #b3c7da;border-radius:8px}
 nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 </style><main><small>同城闪送 O2O　/　开发与联调</small>
-<h1>接口手册 · 1.2.0</h1>
+<h1>接口手册 · 1.3.0</h1>
 <p>本地 Mock 使用 <code>http://127.0.0.1:8080</code>。下载 <a href="openapi.yaml">OpenAPI 契约</a>。下方按业务域列出所有操作，展开可查字段、约束和请求响应样例。样例中的编号和日期仅用于说明。</p>
 <details open><summary><b>1.2 迁移与调用顺序</b></summary>
 <p>登录获取 token，受保护操作使用 Authorization 请求头，值为 Bearer 加空格和 token。角色以每个操作声明为准。后台使用本地 /mock/token?role=HQ 获取测试令牌。Mock 只在隔离环境使用。</p>
@@ -2755,7 +2755,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 </section>
 <section><h2>交易核心</h2>
 <details class="api"><summary><b>POST</b> <code>/api/v1/orders/precheck</code>　下单预校验（不锁库存）</summary>
-<p>postV1OrdersPrecheck · Bearer JWT</p>
+<p>postV1OrdersPrecheck · Bearer JWT</p>选择营业中、覆盖坐标且库存足够的仓。满 29 元免运费，未满时按未取整的直线距离计费，3 公里内含边界收取 5 元，超过收取 8 元。
 请求样例<pre>{
   &quot;items&quot;: [
     {
@@ -2763,8 +2763,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
       &quot;qty&quot;: 1
     }
   ],
-  &quot;lng&quot;: 116.2,
-  &quot;lat&quot;: 39.1
+  &quot;lng&quot;: 113.95,
+  &quot;lat&quot;: 22.54
 }</pre><details><summary>请求字段</summary><pre>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;required&quot;: [
@@ -2893,7 +2893,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 }</pre></details>
 <ul><li>400 · 参数错误 40001 / 回调验签失败 40002</li><li>401 · 登录失效 40101</li><li>404 · 资源或可用仓不存在 40401</li><li>409 · 状态冲突 40901 / 缺货 40902 / 幂等冲突 40903 / 已绑定 40904</li><li>410 · 订单超时 41001</li><li>500 · 内部异常 50001</li><li>503 · 三方不可用 50002 / 超时 50003</li></ul></details>
 <details class="api"><summary><b>POST</b> <code>/api/v1/orders</code>　创建订单（Redis 锁 + 库存预占 + 订单快照）</summary>
-<p>postV1Orders · Bearer JWT</p>订单创建即固化售价、配送补贴与 20:5:75 分账比例；10 分钟未支付自动关单释放库存。
+<p>postV1Orders · Bearer JWT</p>建议传入 address.location，提供时必须同时包含有效经纬度。指定仓停业、未覆盖或超出配送半径返回 40401。旧客户端未传坐标时仅校验仓库状态及营业时间，按近距离计费。订单创建即固化售价、配送补贴与 20:5:75 分账比例；10 分钟未支付自动关单释放库存。
 参数<pre>[
   {
     &quot;name&quot;: &quot;Idempotency-Key&quot;,
@@ -2917,7 +2917,11 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
   &quot;address&quot;: {
     &quot;receiver&quot;: &quot;demo&quot;,
     &quot;phone&quot;: &quot;13800000000&quot;,
-    &quot;detail&quot;: &quot;demo&quot;
+    &quot;detail&quot;: &quot;demo&quot;,
+    &quot;location&quot;: {
+      &quot;lng&quot;: 113.95,
+      &quot;lat&quot;: 22.54
+    }
   }
 }</pre><details><summary>请求字段</summary><pre>{
   &quot;type&quot;: &quot;object&quot;,
@@ -2969,12 +2973,20 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         },
         &quot;location&quot;: {
           &quot;type&quot;: &quot;object&quot;,
+          &quot;required&quot;: [
+            &quot;lng&quot;,
+            &quot;lat&quot;
+          ],
           &quot;properties&quot;: {
             &quot;lng&quot;: {
-              &quot;type&quot;: &quot;number&quot;
+              &quot;type&quot;: &quot;number&quot;,
+              &quot;minimum&quot;: -180,
+              &quot;maximum&quot;: 180
             },
             &quot;lat&quot;: {
-              &quot;type&quot;: &quot;number&quot;
+              &quot;type&quot;: &quot;number&quot;,
+              &quot;minimum&quot;: -90,
+              &quot;maximum&quot;: 90
             }
           }
         }
@@ -3520,12 +3532,20 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                 },
                 &quot;location&quot;: {
                   &quot;type&quot;: &quot;object&quot;,
+                  &quot;required&quot;: [
+                    &quot;lng&quot;,
+                    &quot;lat&quot;
+                  ],
                   &quot;properties&quot;: {
                     &quot;lng&quot;: {
-                      &quot;type&quot;: &quot;number&quot;
+                      &quot;type&quot;: &quot;number&quot;,
+                      &quot;minimum&quot;: -180,
+                      &quot;maximum&quot;: 180
                     },
                     &quot;lat&quot;: {
-                      &quot;type&quot;: &quot;number&quot;
+                      &quot;type&quot;: &quot;number&quot;,
+                      &quot;minimum&quot;: -90,
+                      &quot;maximum&quot;: 90
                     }
                   }
                 }
@@ -4492,12 +4512,20 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         },
         &quot;location&quot;: {
           &quot;type&quot;: &quot;object&quot;,
+          &quot;required&quot;: [
+            &quot;lng&quot;,
+            &quot;lat&quot;
+          ],
           &quot;properties&quot;: {
             &quot;lng&quot;: {
-              &quot;type&quot;: &quot;number&quot;
+              &quot;type&quot;: &quot;number&quot;,
+              &quot;minimum&quot;: -180,
+              &quot;maximum&quot;: 180
             },
             &quot;lat&quot;: {
-              &quot;type&quot;: &quot;number&quot;
+              &quot;type&quot;: &quot;number&quot;,
+              &quot;minimum&quot;: -90,
+              &quot;maximum&quot;: 90
             }
           }
         }
@@ -4522,12 +4550,20 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         },
         &quot;location&quot;: {
           &quot;type&quot;: &quot;object&quot;,
+          &quot;required&quot;: [
+            &quot;lng&quot;,
+            &quot;lat&quot;
+          ],
           &quot;properties&quot;: {
             &quot;lng&quot;: {
-              &quot;type&quot;: &quot;number&quot;
+              &quot;type&quot;: &quot;number&quot;,
+              &quot;minimum&quot;: -180,
+              &quot;maximum&quot;: 180
             },
             &quot;lat&quot;: {
-              &quot;type&quot;: &quot;number&quot;
+              &quot;type&quot;: &quot;number&quot;,
+              &quot;minimum&quot;: -90,
+              &quot;maximum&quot;: 90
             }
           }
         }
@@ -4978,7 +5014,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 }</pre></details>
 <ul><li>400 · 参数错误 40001 / 回调验签失败 40002</li><li>401 · 登录失效 40101</li><li>404 · 资源或可用仓不存在 40401</li><li>409 · 状态冲突 40901 / 缺货 40902 / 幂等冲突 40903 / 已绑定 40904</li><li>500 · 内部异常 50001</li><li>503 · 三方不可用 50002 / 超时 50003</li><li>403 · 角色不足 40301</li></ul></details>
 <details class="api"><summary><b>POST</b> <code>/api/v1/deliveries/{deliveryNo}/escalate</code>　超时治理（语音外呼 / 加价 / 切换备用运力）</summary>
-<p>postV1DeliveriesDeliveryNoEscalate · HQ</p>允许角色为 HQ。
+<p>postV1DeliveriesDeliveryNoEscalate · HQ</p>仅 HQ。传入 {&quot;action&quot;:&quot;AUTO_CHECK&quot;,&quot;reason&quot;:&quot;SCHEDULED&quot;} 按服务端时间检查一次，返回本次新执行的 actions，空数组表示无需动作。 默认自发单起待接单满 180 秒外呼和加价 2 元，满 360 秒切换备用运力，超过 1800 秒未送达向总部发送站内告警。 ACCEPTED 后停止外呼、加价和切换，终态停止所有自动动作。相同幂等键重放首次响应，新一轮检查请换键。 手动 VOICE_CALL 配 WAREHOUSE_TIMEOUT，ADD_TIP 或 SWITCH_PROVIDER 配 RIDER_TIMEOUT。 仅 Mock 支持 X-Mock-Elapsed-Seconds 请求头模拟已过秒数，真实服务忽略此头。
 参数<pre>[
   {
     &quot;name&quot;: &quot;deliveryNo&quot;,
@@ -5014,14 +5050,16 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
       &quot;enum&quot;: [
         &quot;VOICE_CALL&quot;,
         &quot;ADD_TIP&quot;,
-        &quot;SWITCH_PROVIDER&quot;
+        &quot;SWITCH_PROVIDER&quot;,
+        &quot;AUTO_CHECK&quot;
       ]
     },
     &quot;reason&quot;: {
       &quot;type&quot;: &quot;string&quot;,
       &quot;enum&quot;: [
         &quot;WAREHOUSE_TIMEOUT&quot;,
-        &quot;RIDER_TIMEOUT&quot;
+        &quot;RIDER_TIMEOUT&quot;,
+        &quot;SCHEDULED&quot;
       ]
     }
   }
@@ -5084,6 +5122,20 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
             },
             &quot;action&quot;: {
               &quot;type&quot;: &quot;string&quot;
+            },
+            &quot;actions&quot;: {
+              &quot;type&quot;: &quot;array&quot;,
+              &quot;uniqueItems&quot;: true,
+              &quot;description&quot;: &quot;AUTO_CHECK 本次执行的动作&quot;,
+              &quot;items&quot;: {
+                &quot;type&quot;: &quot;string&quot;,
+                &quot;enum&quot;: [
+                  &quot;VOICE_CALL&quot;,
+                  &quot;ADD_TIP&quot;,
+                  &quot;SWITCH_PROVIDER&quot;,
+                  &quot;ALERT&quot;
+                ]
+              }
             }
           }
         }
@@ -8951,14 +9003,18 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                     &quot;type&quot;: &quot;string&quot;
                   },
                   &quot;orderNo&quot;: {
-                    &quot;type&quot;: &quot;string&quot;
+                    &quot;type&quot;: &quot;string&quot;,
+                    &quot;nullable&quot;: true,
+                    &quot;description&quot;: &quot;非订单操作可为空&quot;
                   },
                   &quot;fromStatus&quot;: {
                     &quot;type&quot;: &quot;string&quot;,
                     &quot;nullable&quot;: true
                   },
                   &quot;toStatus&quot;: {
-                    &quot;type&quot;: &quot;string&quot;
+                    &quot;type&quot;: &quot;string&quot;,
+                    &quot;nullable&quot;: true,
+                    &quot;description&quot;: &quot;外呼、告警等不变更订单状态的操作为空&quot;
                   },
                   &quot;operator&quot;: {
                     &quot;type&quot;: &quot;string&quot;

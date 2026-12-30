@@ -3,6 +3,7 @@ package com.o2o.trade.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.o2o.common.BizException;
 import com.o2o.common.ErrorCode;
+import com.o2o.common.DeliveryPoint;
 import com.o2o.trade.dto.OrderCreateRequest;
 import com.o2o.trade.dto.OrderData;
 import com.o2o.trade.dto.SplitRatio;
@@ -30,8 +31,6 @@ import java.util.Map;
 public class OrderCreateService {
 
     private static final DateTimeFormatter TS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final BigDecimal FREE_DELIVERY_THRESHOLD = new BigDecimal("29.00");
-    private static final BigDecimal DELIVERY_FEE = new BigDecimal("5.00");
     private static final BigDecimal SUBSIDY = new BigDecimal("5.00");
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private static final SplitRatio FIXED_SPLIT_RATIO = new SplitRatio(
@@ -41,10 +40,13 @@ public class OrderCreateService {
     private final ObjectMapper objectMapper;
     private final StatusLogRecorder statusLogRecorder;
     private final int payTimeoutSeconds;
+    private final PrecheckService precheck;
 
     public OrderCreateService(JdbcTemplate jdbc, ObjectMapper objectMapper, StatusLogRecorder statusLogRecorder,
+                              PrecheckService precheck,
                               @Value("${o2o.order.pay-timeout-seconds:600}") int payTimeoutSeconds) {
         this.jdbc = jdbc;
+        this.precheck = precheck;
         this.objectMapper = objectMapper;
         this.statusLogRecorder = statusLogRecorder;
         this.payTimeoutSeconds = payTimeoutSeconds;
@@ -86,12 +88,7 @@ public class OrderCreateService {
             return new OrderCreateOutcome(true, existing);
         }
 
-        Integer opened = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM t_warehouse WHERE id = ? AND deleted = 0 AND status = 'ONLINE' AND audit_result = 'PASS'",
-                Integer.class, warehouseId);
-        if (opened == null || opened == 0) {
-            throw new BizException(ErrorCode.NO_AVAILABLE_WAREHOUSE, "warehouse is offline or not audited");
-        }
+        double distanceKm = precheck.requireServiceable(warehouseId, request.getAddress());
 
         Map<String, SkuInfo> skuInfos = loadSkuInfos(qtyBySku.keySet());
         BigDecimal amount = ZERO;
@@ -126,7 +123,7 @@ public class OrderCreateService {
             }
         }
 
-        BigDecimal deliveryFee = amount.compareTo(FREE_DELIVERY_THRESHOLD) >= 0 ? ZERO : DELIVERY_FEE;
+        BigDecimal deliveryFee = DeliveryPoint.fee(amount, distanceKm);
         BigDecimal discount = ZERO;
         BigDecimal payAmount = amount.add(deliveryFee).subtract(discount).setScale(2, RoundingMode.HALF_UP);
         BigDecimal subsidy = deliveryFee.compareTo(ZERO) == 0 ? SUBSIDY : ZERO;

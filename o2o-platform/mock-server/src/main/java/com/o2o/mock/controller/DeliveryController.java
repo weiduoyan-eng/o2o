@@ -58,7 +58,8 @@ public class DeliveryController {
                                                       HttpServletRequest request) {
         scenario.check(request, Scenario.TIMEOUT, Scenario.UNAVAILABLE, Scenario.STATE_CONFLICT);
         require(body, "action", "reason");
-        return ApiResponse.ok(Map.of("deliveryNo", deliveryNo, "action", body.get("action"), "executed", true));
+        return ApiResponse.ok(orders.escalate(deliveryNo, body.get("action").toString(),
+                body.get("reason").toString(), request.getHeader("X-Mock-Elapsed-Seconds")));
     }
 
     private void require(Map<String, Object> body, String... fields) {

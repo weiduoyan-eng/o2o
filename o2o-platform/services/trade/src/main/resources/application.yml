@@ -25,6 +25,13 @@ o2o:
       max-amount: 5.00
       max-total: 20.00
     escalation:
+      enabled: true
+      scan-ms: 15000
+      warehouse-seconds: 180
+      rider-seconds: 180
+      switch-seconds: 360
+      alert-seconds: 1800
+      alert-user: HQ-0001
       tip-amount: 2.00
       voice-call-enabled: true
   settlement:

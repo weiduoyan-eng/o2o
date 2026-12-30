@@ -137,7 +137,7 @@ def exercise():
             for options in (dict(omit="X-Sign"), dict(omit="X-Timestamp"), dict(offset=-301),
                             dict(headers={"X-Sign":"invalid"})):
                 call(method, path, status=400, code=40002, **options)
-        if path.startswith(orders + "/{") or "/callbacks/" in path or path == "/api/v1/deliveries":
+        if path.startswith(orders + "/{") or "/callbacks/" in path or path == "/api/v1/deliveries" or path.endswith("/escalate"):
             continue
         call(method, path)
     order = ops["POST", orders]["requestBody"]["content"]["application/json"]["example"]
@@ -181,6 +181,7 @@ def exercise():
     assert call("POST",payment) == call("POST",payment)
     assert call("GET",detail)["status"] == "WAIT_ACCEPT"
     call("POST","/api/v1/deliveries")
+    call("POST","/api/v1/deliveries/{deliveryNo}/escalate")
     call("POST",delivery,payload=dict(deliveryNo="D202612221000000001",status="SIGNED"),status=409,code=40901)
     for state in ("ACCEPTED","PICKED","DELIVERING"):
         body = dict(deliveryNo="D202612221000000001",status=state)

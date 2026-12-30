@@ -4,6 +4,7 @@ import com.o2o.common.BizException;
 import com.o2o.common.ErrorCode;
 import com.o2o.trade.dto.DeliveryEscalateRequest;
 import com.o2o.trade.dto.DeliveryTipRequest;
+import com.o2o.trade.dto.VoiceCallRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,16 +40,18 @@ public class DeliveryEscalationService {
 
     private final JdbcTemplate jdbc;
     private final DeliveryTipService deliveryTipService;
+    private final VoiceCallService calls;
     private final BigDecimal escalationTipAmount;
     private final boolean voiceCallEnabled;
     private final boolean mockEnabled;
 
     public DeliveryEscalationService(JdbcTemplate jdbc,
-                                     DeliveryTipService deliveryTipService,
+                                     DeliveryTipService deliveryTipService, VoiceCallService calls,
                                      @Value("${o2o.delivery.escalation.tip-amount:2.00}") String escalationTipAmount,
                                      @Value("${o2o.delivery.escalation.voice-call-enabled:true}") boolean voiceCallEnabled,
                                      @Value("${o2o.mock.enabled:true}") boolean mockEnabled) {
         this.jdbc = jdbc;
+        this.calls = calls;
         this.deliveryTipService = deliveryTipService;
         this.escalationTipAmount = new BigDecimal(escalationTipAmount).setScale(2, RoundingMode.HALF_UP);
         this.voiceCallEnabled = voiceCallEnabled;
@@ -94,7 +97,7 @@ public class DeliveryEscalationService {
         }
 
         List<DeliveryRow> rows = jdbc.query(
-                "SELECT order_no, provider, status, attempts FROM t_delivery WHERE delivery_no = ?",
+                "SELECT order_no, provider, status, attempts FROM t_delivery WHERE delivery_no = ? FOR UPDATE",
                 (rs, n) -> new DeliveryRow(rs.getString("order_no"), rs.getString("provider"),
                         rs.getString("status"), rs.getInt("attempts")), no);
         if (rows.isEmpty()) {
@@ -109,17 +112,27 @@ public class DeliveryEscalationService {
         String providerBefore = delivery.provider();
         String providerAfter = providerBefore;
         BigDecimal tipAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        String callResult = null;
 
         switch (action) {
             case "VOICE_CALL" -> {
-                callResult = voiceCallEnabled ? "MOCK_DIALED" : "DISABLED";
-                log.info("Escalation voice call: deliveryNo={}, reason={}, result={}", no, reason, callResult);
+                if (!voiceCallEnabled) throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "Voice calls disabled");
+                var call = jdbc.queryForObject("SELECT o.warehouse_id,w.phone FROM t_order o "
+                                + "JOIN t_warehouse w ON w.id=o.warehouse_id WHERE o.order_no=?",
+                        (rs,n) -> {
+                            var req = new VoiceCallRequest();
+                            req.setWarehouseId(rs.getString(1));
+                            req.setPhone(rs.getString(2));
+                            req.setOrderNo(delivery.orderNo());
+                            return req;
+                        }, delivery.orderNo());
+                // The voice service also writes the escalation audit, counted once in reports.
+                calls.callForDelivery(call, key, no);
+                return;
             }
             case "ADD_TIP" -> {
                 DeliveryTipRequest tipRequest = new DeliveryTipRequest();
                 tipRequest.setAmount(escalationTipAmount.toPlainString());
-                deliveryTipService.tip(no, tipRequest, null);
+                deliveryTipService.tip(no, tipRequest, key);
                 tipAmount = escalationTipAmount;
             }
             case "SWITCH_PROVIDER" -> {
@@ -160,7 +173,7 @@ public class DeliveryEscalationService {
                         + "tip_amount, call_result, idempotency_key, remark, created_at) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 BusinessNumber.nextId(), no, delivery.orderNo(), action, reason, providerBefore, providerAfter,
-                tipAmount, callResult, key, reason + "/" + action, Timestamp.valueOf(LocalDateTime.now()));
+                tipAmount, null, key, reason + "/" + action, Timestamp.valueOf(LocalDateTime.now()));
     }
 
     private record DeliveryRow(String orderNo, String provider, String status, int attempts) {}

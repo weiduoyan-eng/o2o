@@ -104,6 +104,7 @@ def launch(stack, shared=None):
         if shared:
             args.remove("--spring.profiles.active=default")
             if name.startswith("trade"):
+                args.append("--o2o.delivery.escalation.scan-ms=500")
                 args.append("--o2o.trade.node="+("2" if name=="trade2" else "1"))
             args += ["--spring.profiles.active=mysql", "--spring.sql.init.mode=never",
                      "--spring.datasource.url="+shared["url"], "--spring.datasource.username=p4",
@@ -228,6 +229,30 @@ def negative():
                 expect(i,400,40002,headers=header)
 
 
+def verify_delivery_area():
+    items = [dict(skuId="SKU-1003-01",qty=1)]
+    address = dict(receiver="test",phone="13800000000",detail="test")
+    order = dict(items=items,warehouseId="1001",address=address)
+    for invalid in (dict(lng=113.95),dict(lng=181,lat=22.54),dict(lng=113.95,lat=-91)):
+        expect(20,400,40001,body=dict(order,address=dict(address,location=invalid)))
+    outside = dict(lng=113.95,lat=22.555)  # Inside radius, outside fence.
+    expect(19,404,40401,body=dict(items=items,**outside))
+    expect(20,404,40401,body=dict(order,address=dict(address,location=outside)))
+    far = dict(lng=114.04001,lat=22.56999)
+    expect(20,404,40401,body=dict(order,address=dict(address,location=far)))
+    for location, warehouse, fee, total in [
+            (dict(lng=113.95,lat=22.54),"1001","5.00","24.90"),
+            (far,"1002","8.00","27.90"),
+            (None,"1001","5.00","24.90")]:
+        if location:
+            quote = expect(19,200,0,body=dict(items=items,**location))
+            assert (quote["warehouseId"],quote["deliveryFee"],quote["payAmount"])==(warehouse,fee,total),quote
+        shipping = dict(address,location=location) if location else address
+        created = expect(20,200,0,body=dict(order,warehouseId=warehouse,address=shipping))
+        assert (created["deliveryFee"],created["payAmount"])==(fee,total),created
+        assert expect(24,200,0,ids=dict(orderNo=created["orderNo"]))["released"]
+
+
 def run(shared=False):
     loc = dict(lng=113.95,lat=22.54)
     addr = dict(receiver="test",phone="13800000000",detail="test",location=loc)
@@ -290,11 +315,28 @@ def run(shared=False):
         dispatch_no = expect(20,200,0,body=order)["orderNo"]
         pay_no = expect(23,200,0,ids={"orderNo":dispatch_no})["payNo"]
         expect(28,200,0,body=dict(event,payNo=pay_no,orderNo=dispatch_no))
-    created_delivery = call(30,body=dict(orderNo=dispatch_no,pickupAddress=addr,deliveryAddress=addr),role="HQ")
+    dispatch_body = dict(orderNo=dispatch_no,pickupAddress=addr,deliveryAddress=addr)
+    if shared:
+        with ThreadPoolExecutor(2) as pool:
+            pair = list(pool.map(lambda target:expect(30,200,0,body=dispatch_body,role="HQ",target=target),("trade","trade2")))
+        assert pair[0]["deliveryNo"]==pair[1]["deliveryNo"]
+    created_delivery = call(30,body=dispatch_body,role="HQ")
+    assert expect(30,200,0,body=dispatch_body,role="HQ")["deliveryNo"]==created_delivery["deliveryNo"]
     did = created_delivery["deliveryNo"] if mock_mode else "D202612220000902"
     call(31,ids={"deliveryNo":did},role="LOGIN" if mock_mode else "CONSUMER")
     call(32,body=dict(amount="1.00"))
-    call(33,body=dict(action="VOICE_CALL",reason="WAREHOUSE_TIMEOUT"),role="HQ")
+    check = dict(action="AUTO_CHECK",reason="SCHEDULED")
+    dispatch = dict(deliveryNo=did)
+    expect(33,400,40001,ids=dispatch,body=dict(check,reason="RIDER_TIMEOUT"))
+    assert expect(33,200,0,ids=dispatch,body=check,headers={"X-Mock-Elapsed-Seconds":"179"})["actions"]==[]
+    if mock_mode:
+        for seconds, actions in [(180,["VOICE_CALL","ADD_TIP"]),(359,[]),(360,["SWITCH_PROVIDER"]),
+                                 (1800,[]),(1801,["ALERT"]),(2000,[])]:
+            result = expect(33,200,0,ids=dispatch,body=check,headers={"X-Mock-Elapsed-Seconds":str(seconds)})
+            assert result["actions"]==actions and result["executed"]==bool(actions)
+    else:
+        assert not expect(33,200,0,ids=dispatch,body=check,headers={"X-Mock-Elapsed-Seconds":"2000"})["executed"]
+    call(33,ids=dispatch,body=dict(action="VOICE_CALL",reason="WAREHOUSE_TIMEOUT"),role="HQ")
     event = dict(deliveryNo=did,status="ACCEPTED",occurredAt="2026-12-22 10:45:00")
     expect(34,409,40901,body=dict(event,status="SIGNED"))
     assert call(34,body=event)==expect(34,200,0,body=event)
@@ -351,6 +393,7 @@ def run(shared=False):
     voice = call(54,body=dict(phone="13800000000",orderNo=seed+"1",warehouseId="1001"))
     call(55,ids=dict(id=voice.get("id","test")))
     call(56,body=dict(userId="U202612220001",template="ORDER_DELIVERING"))
+    verify_delivery_area()
 
 
 

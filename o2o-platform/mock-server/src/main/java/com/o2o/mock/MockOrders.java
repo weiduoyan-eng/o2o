@@ -45,7 +45,12 @@ public class MockOrders {
         return Map.of("total",records.size(),"list",records);
     }
 
-    public MockOrders(MockData data) {
+    private final DeliveryPolicy policy;
+    private final Map<String,Long> dispatched = new HashMap<>();
+    private final Map<String,Set<String>> escalations = new HashMap<>();
+
+    public MockOrders(MockData data, DeliveryPolicy policy) {
+        this.policy = policy;
         this.data = data;
         register(MockData.DEMO_ORDER_NO, data.orderDetail());
         payments.put(MockData.DEMO_ORDER_NO, "P202612221000000001");
@@ -54,7 +59,7 @@ public class MockOrders {
     public synchronized Map<String,Object> create(Map<String,Object> input) {
         String id = "O" + UUID.randomUUID().toString().replace("-", "");
         var row = data.orderData();
-        data.price(row,input.get("items"));
+        data.price(row,input,false);
         row.put("orderNo", id);
         row.put("snapshotId","SNAP-" + id);
         for (String key : List.of("warehouseId","address","items","greetingCard"))
@@ -155,12 +160,50 @@ public class MockOrders {
         if (!"WAIT_ACCEPT".equals(find(order).get("status")))
             throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "Order not ready for delivery");
         var result = data.delivery();
-        String id = MockData.DEMO_ORDER_NO.equals(order) ? MockData.DEMO_DELIVERY_NO : "D" + UUID.randomUUID();
+        String id = deliveries.entrySet().stream().filter(e -> order.equals(e.getValue()))
+                .map(Map.Entry::getKey).findFirst().orElseGet(() ->
+                        MockData.DEMO_ORDER_NO.equals(order) ? MockData.DEMO_DELIVERY_NO : "D" + UUID.randomUUID());
+        if (escalations.getOrDefault(id, Set.of()).contains("SWITCH_PROVIDER")) {
+            result.put("provider","PAOTUI-B");
+            result.put("attempts",2);
+        }
         result.put("deliveryNo",id);
         deliveries.put(id,order);
+        dispatched.putIfAbsent(id, Instant.now().getEpochSecond());
         find(order).put("deliveryNo",id);
         find(order).put("etaMinutes",result.get("etaMinutes"));
         return result;
+    }
+
+    public synchronized Map<String,Object> escalate(String id, String action, String reason, String simulatedAge) {
+        boolean auto = "AUTO_CHECK".equals(action);
+        String expected = switch (action) {
+            case "AUTO_CHECK" -> "SCHEDULED";
+            case "VOICE_CALL" -> "WAREHOUSE_TIMEOUT";
+            case "ADD_TIP","SWITCH_PROVIDER" -> "RIDER_TIMEOUT";
+            default -> "";
+        };
+        if (!expected.equals(reason)) throw new BizException(ErrorCode.INVALID_PARAMETER);
+        if (!deliveries.containsKey(id)) throw new BizException(ErrorCode.NOT_FOUND);
+        var done = escalations.computeIfAbsent(id, ignored -> new HashSet<>());
+        String state = find(deliveries.get(id)).get("status").toString();
+        boolean active = Set.of("WAIT_ACCEPT","PICKING","WAIT_PICKUP","DELIVERING").contains(state);
+        if (!auto) {
+            if (!active || ("SWITCH_PROVIDER".equals(action) && done.contains(action)))
+                throw new BizException(ErrorCode.INVALID_STATE_TRANSITION);
+            done.add(action);
+            return Map.of("deliveryNo",id,"action",action,"executed",true);
+        }
+        long age = Instant.now().getEpochSecond() - dispatched.get(id);
+        if (simulatedAge != null) {
+            try { age = Long.parseLong(simulatedAge); }
+            catch (NumberFormatException e) { throw new BizException(ErrorCode.INVALID_PARAMETER); }
+            if (age < 0) throw new BizException(ErrorCode.INVALID_PARAMETER);
+        }
+        List<String> actions = active ? policy.due(age,"WAIT_ACCEPT".equals(state),
+                !done.contains("SWITCH_PROVIDER"),done) : List.of();
+        done.addAll(actions);
+        return Map.of("deliveryNo",id,"action",action,"executed",!actions.isEmpty(),"actions",actions);
     }
 
     public synchronized Map<String,Object> track(String id) {

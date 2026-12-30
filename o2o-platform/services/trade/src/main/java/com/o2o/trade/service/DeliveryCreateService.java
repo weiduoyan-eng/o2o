@@ -48,6 +48,7 @@ public class DeliveryCreateService {
         this.failProviderConfig = failProviderConfig == null ? "" : failProviderConfig.trim();
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public DeliveryCreateResponse create(DeliveryCreateRequest request, String failProviderHeader) {
         if (request == null || request.getOrderNo() == null || request.getOrderNo().isBlank()) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "orderNo is required");
@@ -63,7 +64,7 @@ public class DeliveryCreateService {
         }
 
         List<String> orderStatuses = jdbc.query(
-                "SELECT status FROM t_order WHERE order_no = ?",
+                "SELECT status FROM t_order WHERE order_no = ? FOR UPDATE",
                 (rs, n) -> rs.getString("status"), orderNo);
         if (orderStatuses.isEmpty()) {
             throw new BizException(ErrorCode.NOT_FOUND, "order not found: " + orderNo);
@@ -76,7 +77,7 @@ public class DeliveryCreateService {
         // 幂等：同一订单已有有效配送单时直接返回，避免重复发单
         List<DeliveryRow> existing = jdbc.query(
                 "SELECT delivery_no, provider, status, eta_minutes, fee, attempts FROM t_delivery "
-                        + "WHERE order_no = ? AND status <> 'CANCELLED' ORDER BY id DESC LIMIT 1",
+                        + "WHERE order_no = ? AND status <> 'CANCELLED' ORDER BY id DESC LIMIT 1 FOR UPDATE",
                 (rs, n) -> new DeliveryRow(rs.getString("delivery_no"), rs.getString("provider"),
                         rs.getString("status"), rs.getInt("eta_minutes"), rs.getBigDecimal("fee"),
                         rs.getInt("attempts")),

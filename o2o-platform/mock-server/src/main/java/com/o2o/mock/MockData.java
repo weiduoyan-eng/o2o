@@ -1,5 +1,8 @@
 package com.o2o.mock;
 
+import com.o2o.common.BizException;
+import com.o2o.common.DeliveryPoint;
+import com.o2o.common.ErrorCode;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -206,10 +209,30 @@ public class MockData {
                         .filter(p -> !used.contains(p.get("spuId"))).limit(3).toList());
     }
 
-    public void price(Map<String,Object> row, Object items) {
-        var cart = cart(items);
-        var fee = Boolean.TRUE.equals(cart.get("freeDelivery")) ? "0.00" : "5.00";
-        var amount = cart.get("currentAmount").toString();
+    // Mirror the two online seed warehouses. The mock does not read the live warehouse table.
+    private record Area(String id, String name, double lng, double lat, double radius,
+                        double west, double east, double south, double north) {}
+    private static final List<Area> AREAS = List.of(
+            new Area("1001", "南山科技园前置仓", 113.95, 22.54, 3, 113.93, 113.97, 22.52, 22.55),
+            new Area("1002", "福田中心前置仓", 114.06, 22.55, 3.5, 114.04, 114.08, 22.53, 22.57));
+
+    public void price(Map<String,Object> row, Map<String,Object> input, boolean preview) {
+        DeliveryPoint point = preview
+                ? new DeliveryPoint(((Number)input.get("lng")).doubleValue(), ((Number)input.get("lat")).doubleValue())
+                : DeliveryPoint.fromAddress((Map<?, ?>)input.get("address"));
+        Area area = AREAS.stream()
+                .filter(a -> preview || a.id.equals(input.get("warehouseId")))
+                .filter(a -> point == null || (point.lng() >= a.west && point.lng() < a.east
+                        && point.lat() >= a.south && point.lat() < a.north
+                        && point.distanceKm(a.lng, a.lat) <= a.radius))
+                .findFirst().orElseThrow(() -> new BizException(ErrorCode.NO_AVAILABLE_WAREHOUSE));
+        double distance = point == null ? 0 : point.distanceKm(area.lng, area.lat);
+        if (preview) {
+            row.put("warehouseId", area.id);
+            row.put("warehouseName", area.name);
+        }
+        var amount = cart(input.get("items")).get("currentAmount").toString();
+        var fee = DeliveryPoint.fee(new java.math.BigDecimal(amount), distance).toPlainString();
         row.put("amount",amount);
         row.put("deliveryFee",fee);
         row.put("payAmount",new java.math.BigDecimal(amount).add(new java.math.BigDecimal(fee)).toPlainString());
@@ -275,7 +298,7 @@ public class MockData {
     public Map<String, Object> delivery() {
         return map(
                 "deliveryNo", DEMO_DELIVERY_NO,
-                "provider", "MOCK_RUNNER", "attempts", 1, "switched", false,
+                "provider", "PAOTUI-A", "attempts", 1, "switched", false,
                 "status", "WAIT_ACCEPT",
                 "etaMinutes", 30,
                 "fee", "5.00"

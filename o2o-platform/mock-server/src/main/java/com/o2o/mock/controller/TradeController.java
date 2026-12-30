@@ -38,7 +38,7 @@ public class TradeController {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "items are required");
         }
         var result = data.precheck();
-        data.price(result,body.get("items"));
+        data.price(result,body,true);
         return ApiResponse.ok(result);
     }
 

@@ -42,6 +42,11 @@ public class VoiceCallService {
 
     @Transactional
     public VoiceCallResponse call(VoiceCallRequest request, String idempotencyKey) {
+        return callForDelivery(request, idempotencyKey, null);
+    }
+
+    @Transactional
+    public VoiceCallResponse callForDelivery(VoiceCallRequest request, String idempotencyKey, String selected) {
         if (request == null) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "request body is required");
         }
@@ -107,8 +112,9 @@ public class VoiceCallService {
         }
 
         List<String> deliveryRows = jdbc.query(
-                "SELECT delivery_no FROM t_delivery WHERE order_no = ? ORDER BY id DESC LIMIT 1",
-                (rs, n) -> rs.getString("delivery_no"), orderNo);
+                "SELECT delivery_no FROM t_delivery WHERE order_no = ? AND (? IS NULL OR delivery_no = ?) ORDER BY id DESC LIMIT 1",
+                (rs, n) -> rs.getString("delivery_no"), orderNo, selected, selected);
+        if (selected != null && deliveryRows.isEmpty()) throw new BizException(ErrorCode.NOT_FOUND);
         String deliveryNo = deliveryRows.isEmpty() ? "" : deliveryRows.get(0);
 
         String maskedPhone = maskPhone(phone);
@@ -138,8 +144,8 @@ public class VoiceCallService {
         jdbc.update("INSERT INTO t_delivery_escalation_log "
                         + "(id, delivery_no, order_no, action, reason, provider_before, provider_after, "
                         + "tip_amount, call_result, idempotency_key, remark, created_at) "
-                        + "VALUES (?, ?, ?, 'VOICE_CALL', 'WAREHOUSE_TIMEOUT', NULL, NULL, 0.00, ?, NULL, ?, ?)",
-                BusinessNumber.nextId(), deliveryNo, orderNo, callResult, "VOICE_CALL_API:" + callId, nowTs);
+                        + "VALUES (?, ?, ?, 'VOICE_CALL', 'WAREHOUSE_TIMEOUT', NULL, NULL, 0.00, ?, ?, ?, ?)",
+                BusinessNumber.nextId(), deliveryNo, orderNo, callResult, selected == null ? null : key, "VOICE_CALL_API:" + callId, nowTs);
 
         return new VoiceCallResponse(callId, maskedPhone, warehouseId, orderNo, status, template,
                 now.format(TS_FMT), durationSeconds, callResult, deliveryNo.isEmpty() ? null : deliveryNo);

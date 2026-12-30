@@ -21,6 +21,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import com.o2o.trade.service.DeliveryTimeoutService;
+import com.o2o.common.BizException;
+import com.o2o.common.ErrorCode;
 
 /**
  * POST /api/v1/deliveries · 内部/后台创建三方跑腿配送单
@@ -30,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/deliveries")
 public class DeliveryController {
 
+    private final DeliveryTimeoutService timeouts;
     private final DeliveryCreateService deliveryCreateService;
     private final DeliveryTrackService deliveryTrackService;
     private final DeliveryTipService deliveryTipService;
@@ -38,7 +42,8 @@ public class DeliveryController {
     public DeliveryController(DeliveryCreateService deliveryCreateService,
                               DeliveryTrackService deliveryTrackService,
                               DeliveryTipService deliveryTipService,
-                              DeliveryEscalationService deliveryEscalationService) {
+                              DeliveryEscalationService deliveryEscalationService, DeliveryTimeoutService timeouts) {
+        this.timeouts = timeouts;
         this.deliveryCreateService = deliveryCreateService;
         this.deliveryTrackService = deliveryTrackService;
         this.deliveryTipService = deliveryTipService;
@@ -76,6 +81,12 @@ public class DeliveryController {
                                       @RequestHeader(value = IdempotencyFilter.HEADER, required = false) String idempotencyKey,
                                       @RequestHeader(value = "X-Mock-Fail-Provider", required = false) String failProvider,
                                       @RequestBody(required = false) DeliveryEscalateRequest request) {
+        if ("AUTO_CHECK".equals(request.getAction())) {
+            if (!"SCHEDULED".equals(request.getReason())) throw new BizException(ErrorCode.INVALID_PARAMETER);
+            var actions = timeouts.check(deliveryNo,null);
+            return ApiResponse.ok(java.util.Map.of("deliveryNo",deliveryNo,"action","AUTO_CHECK",
+                    "executed",!actions.isEmpty(),"actions",actions));
+        }
         deliveryEscalationService.escalate(deliveryNo, request, IdempotencyFilter.scopedKey(idempotencyKey, deliveryNo), failProvider);
         return ApiResponse.ok(java.util.Map.of("deliveryNo",deliveryNo,"action",request.getAction(),"executed",true));
     }

@@ -162,6 +162,58 @@ def stock(product="1003"):
     return row["available"], row["locked"]
 
 
+def verify_dispatch(db, order_no):
+    no = db.query(f"SELECT delivery_no FROM t_delivery WHERE order_no='{order_no}'")
+    where = f"delivery_no='{no}'"
+    ids = dict(deliveryNo=no)
+    check = dict(action="AUTO_CHECK",reason="SCHEDULED")
+    def age(seconds):
+        db.query(f"UPDATE t_delivery SET created_at=NOW()-INTERVAL {seconds} SECOND WHERE {where}")
+    def audit():
+        return db.query(f"SELECT action FROM t_delivery_escalation_log WHERE {where} ORDER BY action").splitlines()
+    def wait_for(actions):
+        for _ in range(60):
+            if audit()==sorted(actions):
+                return
+            time.sleep(.15)
+        raise AssertionError((no,actions,audit()))
+
+    assert not p3.expect(33,200,0,ids=ids,body=check)["executed"]
+    # Missing contact must roll back just the call; retry after restoring the warehouse phone.
+    db.query("UPDATE t_warehouse SET phone=NULL WHERE id=1001")
+    age(210)
+    wait_for(["ADD_TIP"])
+    assert db.query(f"SELECT count(*) FROM t_voice_call WHERE {where}")=="0"
+    db.query("UPDATE t_warehouse SET phone='138****0001' WHERE id=1001")
+    wait_for(["VOICE_CALL","ADD_TIP"])
+    assert db.query(f"SELECT count(*) FROM t_voice_call WHERE {where} AND phone LIKE '%****%'")=="1"
+    assert db.query(f"SELECT tip_amount FROM t_delivery WHERE {where}")=="2.00"
+    assert db.query(f"SELECT count(*) FROM t_delivery_tip_log WHERE {where}")=="1"
+    age(400)
+    wait_for(["VOICE_CALL","ADD_TIP","SWITCH_PROVIDER"])
+    results = race(6,lambda target:p3.expect(33,200,0,ids=ids,body=check,target=target))
+    assert not any(r["executed"] for r in results)
+    wait_for(["VOICE_CALL","ADD_TIP","SWITCH_PROVIDER"])
+    assert db.query(f"SELECT CONCAT(provider,':',attempts) FROM t_delivery WHERE {where}")=="PAOTUI-B:2"
+    assert db.query(f"SELECT COUNT(*) FROM t_delivery_attempt WHERE order_no='{order_no}' AND provider='PAOTUI-B'")=="1"
+    age(1810)
+    wait_for(["VOICE_CALL","ADD_TIP","SWITCH_PROVIDER","ALERT"])
+    assert db.query(f"SELECT COUNT(*) FROM t_notification WHERE idempotency_key='M03:{no}:ALERT' "
+                    "AND user_id='HQ-0001' AND channel='IN_APP' AND status='SENT'")=="1"
+    assert p3.expect(33,200,0,ids=ids,body=check,target="trade2")["actions"]==[]
+    assert len(audit())==4
+    assert db.query(f"SELECT tip_amount FROM t_delivery WHERE {where}")=="2.00"
+    # Signed/closed history cannot trigger any actions even when old.
+    assert not p3.expect(33,200,0,ids=dict(deliveryNo="D202612220000903"),body=check)["executed"]
+    accepted = p3.outputs[30]["deliveryNo"]
+    assert db.query(f"SELECT count(*) FROM t_delivery WHERE order_no='{p3.seed}6'")=="1"
+    p3.expect(34,200,0,body=dict(deliveryNo=accepted,status="ACCEPTED",occurredAt="2026-12-22 10:54:00"))
+    db.query(f"UPDATE t_delivery SET created_at=NOW()-INTERVAL 1900 SECOND WHERE delivery_no='{accepted}'")
+    race(4,lambda target:p3.expect(33,200,0,target=target,ids=dict(deliveryNo=accepted),body=check))
+    assert db.query(f"SELECT action FROM t_delivery_escalation_log WHERE delivery_no='{accepted}'")=="ALERT"
+    print("PASS M03 dual schedulers, call, tip, switch, alert and terminal guard",flush=True)
+
+
 def verify_shared(db):
     expect = p3.expect
     loc = dict(lng=113.95,lat=22.54)
@@ -182,6 +234,18 @@ def verify_shared(db):
         raise AssertionError("Export did not complete after commit")
     before = count()
     available, locked = stock()
+    # Keep coordinates inside the fence, then independently invalidate radius and opening hours.
+    db.query("UPDATE t_warehouse SET radius=100 WHERE id=1001")
+    offset = dict(lng=113.96,lat=22.54)
+    expect(19,404,40401,body=dict(items=order["items"],**offset))
+    expect(20,404,40401,target="trade2",body=dict(order,address=dict(order["address"],location=offset)))
+    db.query("UPDATE t_warehouse SET radius=3000, business_hours="
+             "CONCAT(DATE_FORMAT(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 10 HOUR),'%H:00-'),"
+             "DATE_FORMAT(DATE_ADD(UTC_TIMESTAMP(),INTERVAL 11 HOUR),'%H:00')) WHERE id=1001")
+    expect(19,404,40401,body=dict(items=order["items"],**loc))
+    expect(20,404,40401,target="trade2",body=order)
+    assert count()==before and stock()==(available,locked)
+    db.query("UPDATE t_warehouse SET business_hours='00:00-00:00' WHERE id=1001")
     headers = key()
     results = race(12,lambda target:expect(20,200,0,target=target,headers=headers,body=order))
     first = results[0]
@@ -219,6 +283,7 @@ def verify_shared(db):
     assert stock()==(available-1,locked)
     assert db.query(f"SELECT status FROM t_inventory_reservation WHERE order_no='{no}'")=="CONFIRMED"
     assert db.query(f"SELECT COUNT(*) FROM t_delivery WHERE order_no='{no}'")=="1"
+    verify_dispatch(db,no)
     print("PASS price snapshot, cancellation, warehouse, payment and delivery",flush=True)
 
     initial = stock("1006")

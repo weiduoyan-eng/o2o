@@ -2,7 +2,9 @@
 
 依据 `docs/openapi.yaml`（OpenAPI 3.0.3，56 个操作）与《同城闪送O2O_系统总体框架.html》搭建的第一阶段交付物，对应模块 **M10 数据库与接口先行**。
 
-当前业务服务与 Mock 契约为 v1.2.0，详见 [离线接口手册](docs/同城闪送O2O_接口文档.html) 和 [P3 双端验收](docs/p3-validation.md)。修改 YAML 后需重新打包 Mock。
+当前业务服务与 Mock 契约为 v1.3.0，详见 [离线接口手册](docs/同城闪送O2O_接口文档.html) 和 [P3 双端验收](docs/p3-validation.md)。修改 YAML 后需重新打包 Mock。
+
+[M03 配送自动调度](docs/m03-dispatch.md) 已接入交易服务。HQ 使用第 33 号接口的 AUTO_CHECK 检查到期动作。外呼和运力使用开发适配器，告警写入总部站内信。
 
 [P4 共享 MySQL 与 Redis 集成验收](docs/p4-validation.md) 已覆盖 56 个接口及交易双实例并发，详见[逐接口结果](docs/p4-matrix.md)。下文早期单接口记录保留开发过程，当前同键同参重放成功结果，同键异参返回 40903。
 

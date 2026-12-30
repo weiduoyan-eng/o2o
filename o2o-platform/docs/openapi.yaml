@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.2.0
+  version: 1.3.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。详见配套 HTML。
   contact:
     name: 乙方技术总包
@@ -1206,6 +1206,7 @@ paths:
       tags:
       - 交易核心
       summary: 下单预校验（不锁库存）
+      description: 选择营业中、覆盖坐标且库存足够的仓。满 29 元免运费，未满时按未取整的直线距离计费，3 公里内含边界收取 5 元，超过收取 8 元。
       requestBody:
         required: true
         content:
@@ -1230,8 +1231,8 @@ paths:
               items:
               - skuId: SKU-1001-01
                 qty: 1
-              lng: 116.2
-              lat: 39.1
+              lng: 113.95
+              lat: 22.54
       responses:
         '200':
           description: 成功
@@ -1281,7 +1282,7 @@ paths:
       tags:
       - 交易核心
       summary: 创建订单（Redis 锁 + 库存预占 + 订单快照）
-      description: 订单创建即固化售价、配送补贴与 20:5:75 分账比例；10 分钟未支付自动关单释放库存。
+      description: 建议传入 address.location，提供时必须同时包含有效经纬度。指定仓停业、未覆盖或超出配送半径返回 40401。旧客户端未传坐标时仅校验仓库状态及营业时间，按近距离计费。订单创建即固化售价、配送补贴与 20:5:75 分账比例；10 分钟未支付自动关单释放库存。
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1299,6 +1300,9 @@ paths:
                 receiver: demo
                 phone: '13800000000'
                 detail: demo
+                location:
+                  lng: 113.95
+                  lat: 22.54
       responses:
         '200':
           description: 成功
@@ -2211,11 +2215,13 @@ paths:
                   - VOICE_CALL
                   - ADD_TIP
                   - SWITCH_PROVIDER
+                  - AUTO_CHECK
                 reason:
                   type: string
                   enum:
                   - WAREHOUSE_TIMEOUT
                   - RIDER_TIMEOUT
+                  - SCHEDULED
             example:
               action: VOICE_CALL
               reason: WAREHOUSE_TIMEOUT
@@ -2260,7 +2266,12 @@ paths:
       operationId: postV1DeliveriesDeliveryNoEscalate
       x-roles:
       - HQ
-      description: 允许角色为 HQ。
+      description: >-
+        仅 HQ。传入 {"action":"AUTO_CHECK","reason":"SCHEDULED"} 按服务端时间检查一次，返回本次新执行的 actions，空数组表示无需动作。
+        默认自发单起待接单满 180 秒外呼和加价 2 元，满 360 秒切换备用运力，超过 1800 秒未送达向总部发送站内告警。
+        ACCEPTED 后停止外呼、加价和切换，终态停止所有自动动作。相同幂等键重放首次响应，新一轮检查请换键。
+        手动 VOICE_CALL 配 WAREHOUSE_TIMEOUT，ADD_TIP 或 SWITCH_PROVIDER 配 RIDER_TIMEOUT。
+        仅 Mock 支持 X-Mock-Elapsed-Seconds 请求头模拟已过秒数，真实服务忽略此头。
   /api/v1/callbacks/delivery:
     post:
       tags:
@@ -4505,7 +4516,17 @@ components:
         detail:
           type: string
         location:
-          $ref: '#/components/schemas/Location'
+          type: object
+          required: [lng, lat]
+          properties:
+            lng:
+              type: number
+              minimum: -180
+              maximum: 180
+            lat:
+              type: number
+              minimum: -90
+              maximum: 90
     Location:
       type: object
       properties:
@@ -5654,6 +5675,13 @@ components:
           type: boolean
         action:
           type: string
+        actions:
+          type: array
+          uniqueItems: true
+          description: AUTO_CHECK 本次执行的动作
+          items:
+            type: string
+            enum: [VOICE_CALL, ADD_TIP, SWITCH_PROVIDER, ALERT]
     PostV1CallbacksDeliveryResult:
       type: object
       required:
@@ -6738,11 +6766,15 @@ components:
                 type: string
               orderNo:
                 type: string
+                nullable: true
+                description: 非订单操作可为空
               fromStatus:
                 type: string
                 nullable: true
               toStatus:
                 type: string
+                nullable: true
+                description: 外呼、告警等不变更订单状态的操作为空
               operator:
                 type: string
               remark:

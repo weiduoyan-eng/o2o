@@ -72,7 +72,7 @@ public class DeliveryTipService {
         }
 
         List<DeliveryRow> rows = jdbc.query(
-                "SELECT order_no, status, tip_amount FROM t_delivery WHERE delivery_no = ?",
+                "SELECT order_no, status, tip_amount FROM t_delivery WHERE delivery_no = ? FOR UPDATE",
                 (rs, n) -> new DeliveryRow(rs.getString("order_no"), rs.getString("status"),
                         rs.getBigDecimal("tip_amount")), no);
         if (rows.isEmpty()) {
