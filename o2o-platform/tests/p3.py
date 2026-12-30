@@ -358,7 +358,10 @@ def run(shared=False):
     expect(28,400,40001,body=dict(event,amount="0.01"))
     assert expect(22,200,0,ids=ids)["status"]=="PENDING_PAY"
     assert call(28,body=event)==expect(28,200,0,body=event)
-    assert expect(22,200,0,ids=ids)["status"]=="WAIT_ACCEPT"
+    paid = expect(22,200,0,ids=ids)
+    assert paid["status"]=="WAIT_ACCEPT" and paid["deliveryNo"] and paid["etaMinutes"]>0
+    assert expect(31,200,0,ids=dict(deliveryNo=paid["deliveryNo"]),role="LOGIN")["currentLocation"] is None
+    expect(31,404,40401,ids=dict(deliveryNo=paid["deliveryNo"]),role="CONSUMER")
     dispatch_no = seed+"6"
     if mock_mode:
         dispatch_no = expect(20,200,0,body=order)["orderNo"]
@@ -392,10 +395,24 @@ def run(shared=False):
     order_id = {"orderNo":dispatch_no if mock_mode else seed+"2"}
     order_role = "LOGIN" if mock_mode else "CONSUMER"
     expect(26,409,40901,ids=order_id,role=order_role)
-    for state, expected in [("PICKED","WAIT_PICKUP"),("DELIVERING","DELIVERING"),("SIGNED","COMPLETED")]:
+    for state, expected in [("PICKED","WAIT_PICKUP"),("DELIVERING","DELIVERING")]:
         update = dict(event,status=state)
         assert expect(34,200,0,body=update)==expect(34,200,0,body=update)
         assert expect(22,200,0,ids=order_id,role=order_role)["status"]==expected
+    for at,lng in (("10:46:30",113.956),("10:46:15",113.954)):
+        ping=dict(event,status="DELIVERING",occurredAt="2026-12-22 "+at,location=dict(lng=lng,lat=22.54))
+        assert expect(34,200,0,body=ping)==expect(34,200,0,body=ping)
+    expect(34,400,40001,body=dict(ping,location=dict(lng=181.0,lat=22.54)))
+    lookup=dict(ids=dict(deliveryNo=did),role=order_role)
+    route=expect(31,200,0,**lookup)
+    assert [p["lng"] for p in route["track"]][-2:]==[113.954,113.956]
+    assert route["currentLocation"]["lng"]==113.956 and route["remainSeconds"]>=0
+    assert expect(26,200,0,ids=order_id,role=order_role)==expect(26,200,0,ids=order_id,role=order_role)
+    final=expect(31,200,0,**lookup)
+    assert final["status"]=="SIGNED" and final["remainMinutes"]==final["remainSeconds"]==0
+    signed=dict(event,status="SIGNED",occurredAt="2026-12-22 10:50:00")
+    expect(34,200,0,body=signed)
+    assert expect(22,200,0,ids=order_id,role=order_role)["status"]=="COMPLETED"
     for i in (35,36,37,38): call(i)
     share = call(39,body=dict(orderNo=seed+"3"))
     event = dict(shareNo=share["shareNo"],orderNo=seed+"3",result="SUCCESS",receivers=share["receivers"])

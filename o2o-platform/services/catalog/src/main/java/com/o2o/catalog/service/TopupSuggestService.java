@@ -67,7 +67,7 @@ public class TopupSuggestService {
     private Map<String, BigDecimal> loadSkuPrices(List<String> skuIds) {
         String placeholders = String.join(",", skuIds.stream().map(s -> "?").toList());
         Map<String, BigDecimal> prices = new HashMap<>();
-        jdbc.query("SELECT sku_id, price FROM t_sku WHERE sku_id IN (" + placeholders + ")",
+        jdbc.query("SELECT s.sku_id, s.price FROM t_sku s JOIN t_product p ON p.spu_id=s.spu_id WHERE s.sku_id IN (" + placeholders + ") AND s.status='ON_SALE' AND p.status='ON_SALE' AND p.deleted=0",
                 rs -> { prices.put(rs.getString("sku_id"), rs.getBigDecimal("price")); },
                 skuIds.toArray());
         return prices;
@@ -79,7 +79,7 @@ public class TopupSuggestService {
                         + " COALESCE(stock.available, 0) AS stock_available"
                         + " FROM t_product p"
                         + " LEFT JOIN (SELECT s.spu_id, SUM(i.available) AS available FROM t_sku s"
-                        + " JOIN t_inventory i ON i.sku_id = s.sku_id WHERE i.warehouse_id = ? GROUP BY s.spu_id) stock"
+                        + " JOIN t_inventory i ON i.sku_id = s.sku_id WHERE i.warehouse_id = ? AND s.status='ON_SALE' GROUP BY s.spu_id) stock"
                         + " ON stock.spu_id = p.spu_id"
                         + " WHERE p.status = 'ON_SALE' AND p.deleted = 0 AND COALESCE(stock.available, 0) > 0"
                         + " ORDER BY p.sort_no ASC, p.id ASC",

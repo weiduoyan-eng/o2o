@@ -63,7 +63,7 @@ public class DeliveryCallbackService {
             recordLog(null, deliveryNo, status, sign, "IGNORED", "INVALID_BODY", null, rawJson);
             throw new BizException(ErrorCode.INVALID_PARAMETER);
         }
-        if ((lng == null) != (lat == null)) {
+        if ((lng == null) != (lat == null) || (lng != null && (!Double.isFinite(lng) || !Double.isFinite(lat) || Math.abs(lng)>180 || Math.abs(lat)>90))) {
             recordLog(null, deliveryNo, status, sign, "IGNORED", "INVALID_LOCATION", null, rawJson);
             throw new BizException(ErrorCode.INVALID_PARAMETER);
         }

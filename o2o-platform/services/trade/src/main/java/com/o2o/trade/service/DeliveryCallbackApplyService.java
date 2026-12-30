@@ -45,7 +45,7 @@ public class DeliveryCallbackApplyService {
     public void apply(long logId, String deliveryNo, String status, String occurredAt,
                       Double lng, Double lat, String rawJson) {
         List<DeliveryRow> rows = jdbc.query(
-                "SELECT order_no, status, track_json, rider_name, rider_phone FROM t_delivery WHERE delivery_no = ?",
+                "SELECT order_no, status, track_json, rider_name, rider_phone FROM t_delivery WHERE delivery_no = ? FOR UPDATE",
                 (rs, n) -> new DeliveryRow(rs.getString("order_no"), rs.getString("status"),
                         rs.getString("track_json"), rs.getString("rider_name"), rs.getString("rider_phone")),
                 deliveryNo);
@@ -54,7 +54,9 @@ public class DeliveryCallbackApplyService {
             return;
         }
         DeliveryRow delivery = rows.get(0);
-        if (!canTransition(delivery.status(), status)) {
+        boolean locationUpdate = status.equals(delivery.status()) && "DELIVERING".equals(status)
+                && lng != null && lat != null;
+        if (!locationUpdate && !canTransition(delivery.status(), status)) {
             markIgnored(logId, "DELIVERY_STATE_CONFLICT", delivery.orderNo(), rawJson);
             return;
         }
@@ -67,10 +69,12 @@ public class DeliveryCallbackApplyService {
             point.put("lat", lat);
             point.put("at", parseAt(occurredAt, now));
             track.add(point);
+            track.sort(java.util.Comparator.comparing(item -> String.valueOf(item.get("at"))));
+            if (track.size()>200) track.subList(0,track.size()-200).clear();
         }
         String trackJson = toJson(track);
-        String riderName = delivery.riderName() == null && "ACCEPTED".equals(status) ? "骑手师傅" : delivery.riderName();
-        String riderPhone = delivery.riderPhone() == null && "ACCEPTED".equals(status) ? "138****5678" : delivery.riderPhone();
+        String riderName = delivery.riderName();
+        String riderPhone = delivery.riderPhone();
 
         int updated = jdbc.update(
                 "UPDATE t_delivery SET status = ?, track_json = ?, rider_name = ?, rider_phone = ?, "
@@ -82,7 +86,7 @@ public class DeliveryCallbackApplyService {
         }
 
         String reason = "DELIVERY_" + status;
-        if (!"CANCELLED".equals(status) && !"SIGNED".equals(status)) {
+        if (!locationUpdate && !"CANCELLED".equals(status) && !"SIGNED".equals(status)) {
             String from = switch (status) {
                 case "ACCEPTED" -> "WAIT_ACCEPT";
                 case "PICKED" -> "PICKING";

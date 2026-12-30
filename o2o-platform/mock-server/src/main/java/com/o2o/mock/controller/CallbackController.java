@@ -87,7 +87,8 @@ public class CallbackController {
         boolean valid = CallbackSignUtil.verifyDelivery(secret,req.getHeader("X-Timestamp"),id,status,time,lng,lat,req.getHeader("X-Sign"));
         return receive(valid,List.of("delivery",id,status,time,lng,lat),b,() -> {
             scenario.check(req,Scenario.TIMEOUT,Scenario.BIZ_ERROR);
-            orders.deliver(id,status);
+            if (lng.isEmpty()!=lat.isEmpty()) throw new BizException(ErrorCode.INVALID_PARAMETER);
+            orders.deliver(id,status,time,lng,lat);
             return Map.of("received",true,"status",status);
         });
     }

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.7.0
+  version: 1.8.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。详见配套 HTML。
   contact:
     name: 乙方技术总包
@@ -2092,6 +2092,7 @@ paths:
                   currentLocation:
                     lng: 113.956
                     lat: 22.543
+                  remainSeconds: 720
                   remainMinutes: 12
                   etaAt: '2026-12-22 10:30:00'
                   track:
@@ -4485,8 +4486,10 @@ components:
           description: 元，两位小数
         originalPrice:
           type: string
+          nullable: true
         coverUrl:
           type: string
+          nullable: true
         shelfCode:
           type: string
           example: A-01
@@ -4669,7 +4672,8 @@ components:
               type: string
               nullable: true
         currentLocation:
-          $ref: '#/components/schemas/Location'
+          type: object
+          nullable: true
         remainMinutes:
           type: integer
         etaAt:
@@ -5139,8 +5143,10 @@ components:
                   type: string
                 originalPrice:
                   type: string
+                  nullable: true
                 coverUrl:
                   type: string
+                  nullable: true
                 shelfCode:
                   type: string
                 isBundle:
@@ -5172,8 +5178,10 @@ components:
             type: string
           originalPrice:
             type: string
+            nullable: true
           coverUrl:
             type: string
+            nullable: true
           shelfCode:
             type: string
           isBundle:
@@ -5274,8 +5282,10 @@ components:
                   type: string
                 originalPrice:
                   type: string
+                  nullable: true
                 coverUrl:
                   type: string
+                  nullable: true
                 shelfCode:
                   type: string
                 isBundle:
@@ -5653,6 +5663,7 @@ components:
         - rider
         - currentLocation
         - remainMinutes
+        - remainSeconds
         - etaAt
         - track
         properties:
@@ -5674,6 +5685,7 @@ components:
                 nullable: true
           currentLocation:
             type: object
+            nullable: true
             required:
             - lng
             - lat
@@ -5682,6 +5694,9 @@ components:
                 type: number
               lat:
                 type: number
+          remainSeconds:
+            type: integer
+            minimum: 0
           remainMinutes:
             type: integer
           etaAt:

@@ -12,6 +12,7 @@ public record DeliveryTrackResponse(
         Location currentLocation,
         int remainMinutes,
         String etaAt,
+        long remainSeconds,
         List<TrackPoint> track
 ) {
     public record Rider(String name, String phoneMasked) {}

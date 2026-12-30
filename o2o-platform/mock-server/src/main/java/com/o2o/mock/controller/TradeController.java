@@ -100,7 +100,7 @@ public class TradeController {
     public ApiResponse<Map<String, Object>> confirmReceipt(@PathVariable String orderNo,
                                                             HttpServletRequest request) {
         scenario.check(request, Scenario.STATE_CONFLICT);
-        orders.transition(orderNo,"COMPLETED","DELIVERING");
+        if (!"COMPLETED".equals(orders.detail(orderNo).get("status"))) orders.transition(orderNo,"COMPLETED","DELIVERING");
         return ApiResponse.ok(Map.of("orderNo", orderNo, "status", "COMPLETED", "settlementTriggered", true, "ledgerCount",3));
     }
 

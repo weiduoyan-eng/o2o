@@ -165,7 +165,10 @@ public class MockOrders {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "Payment or amount mismatch");
         if (!"PENDING_PAY".equals(row.get("status")))
             throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "Order not payable");
-        if (success) change(row,"WAIT_ACCEPT");
+        if (success) {
+            change(row,"WAIT_ACCEPT");
+            delivery(id);
+        }
     }
 
     public synchronized void transition(String id, String target, String... allowed) {
@@ -227,29 +230,41 @@ public class MockOrders {
         return Map.of("deliveryNo",id,"action",action,"executed",!actions.isEmpty(),"actions",actions);
     }
 
+    private final Map<String,List<Map<String,Object>>> tracks = new HashMap<>();
+
     public synchronized Map<String,Object> track(String id) {
-        var track = data.trackData();
-        track.put("deliveryNo",id);
-        if (deliveries.containsKey(id)) {
-            String state = detail(deliveries.get(id)).get("status").toString();
-            track.put("status",switch (state) {
-                case "PICKING" -> "ACCEPTED";
-                case "WAIT_PICKUP" -> "PICKED";
-                case "COMPLETED" -> "SIGNED";
-                default -> state;
-            });
-            if ("WAIT_ACCEPT".equals(state)) {
-                var rider = new LinkedHashMap<String,Object>();
-                rider.put("name",null);
-                rider.put("phoneMasked",null);
-                track.put("rider",rider);
-                track.put("track",List.of());
-            }
-        }
-        return track;
+        String order = deliveries.get(id);
+        if (order==null && MockData.DEMO_DELIVERY_NO.equals(id)) order=MockData.DEMO_ORDER_NO;
+        if (order==null) throw new BizException(ErrorCode.NOT_FOUND);
+        var row=detail(order);
+        String state=row.get("status").toString();
+        var points=tracks.getOrDefault(id,List.of());
+        String status=switch(state) {
+            case "PENDING_PAY" -> "WAIT_ACCEPT";
+            case "PICKING" -> "ACCEPTED";
+            case "WAIT_PICKUP" -> "PICKED";
+            case "COMPLETED" -> "SIGNED";
+            default -> state;
+        };
+        long eta=dispatched.getOrDefault(id,Instant.now().getEpochSecond())+1800;
+        long remaining=Set.of("SIGNED","CANCELLED").contains(status) ? 0 : Math.max(0,eta-Instant.now().getEpochSecond());
+        var response=new LinkedHashMap<String,Object>();
+        var rider=new LinkedHashMap<String,Object>();
+        rider.put("name",null);
+        rider.put("phoneMasked",null);
+        response.put("rider",rider);
+        response.put("deliveryNo",id);
+        response.put("status",status);
+        response.put("track",List.copyOf(points));
+        var last=points.isEmpty() ? null : points.get(points.size()-1);
+        response.put("currentLocation",last==null ? null : Map.of("lng",last.get("lng"),"lat",last.get("lat")));
+        response.put("remainMinutes",(remaining+59)/60);
+        response.put("remainSeconds",remaining);
+        response.put("etaAt",LocalDateTime.ofInstant(Instant.ofEpochSecond(eta),ZoneId.of("Asia/Shanghai")).format(FORMAT));
+        return response;
     }
 
-    public synchronized void deliver(String id, String status) {
+    public synchronized void deliver(String id, String status, String at, String lng, String lat) {
         if (!deliveries.containsKey(id)) throw new BizException(ErrorCode.NOT_FOUND, "Unknown delivery");
         var row = find(deliveries.get(id));
         String expected = switch (status) {
@@ -263,8 +278,18 @@ public class MockOrders {
             deliveries.remove(id);
             return;
         }
-        if (!expected.equals(row.get("status")))
+        if ("SIGNED".equals(status) && "COMPLETED".equals(row.get("status"))) return;
+        boolean update="DELIVERING".equals(status) && status.equals(row.get("status")) && !lng.isEmpty();
+        if (!update && !expected.equals(row.get("status")))
             throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "Invalid delivery transition");
+        if (!lng.isEmpty()) {
+            var point=new DeliveryPoint(Double.parseDouble(lng),Double.parseDouble(lat));
+            var points=tracks.computeIfAbsent(id,key -> new ArrayList<>());
+            points.add(Map.of("lng",point.lng(),"lat",point.lat(),"at",at.isBlank()?now():at));
+            points.sort(Comparator.comparing(p -> p.get("at").toString()));
+            if (points.size()>200) points.remove(0);
+        }
+        if (update) return;
         change(row, switch (status) {
             case "ACCEPTED" -> "PICKING";
             case "PICKED" -> "WAIT_PICKUP";

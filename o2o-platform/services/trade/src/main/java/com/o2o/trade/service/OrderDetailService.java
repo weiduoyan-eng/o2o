@@ -59,12 +59,16 @@ public class OrderDetailService {
                         rs.getInt("qty"), money(rs.getBigDecimal("unit_price")),
                         money(rs.getBigDecimal("amount"))),
                 no);
+        var deliveries = jdbc.queryForList("SELECT delivery_no,eta_minutes FROM t_delivery WHERE order_no=? "
+                + "ORDER BY CASE WHEN status='CANCELLED' THEN 1 ELSE 0 END,id DESC LIMIT 1",no);
+        var delivery = deliveries.isEmpty() ? Map.<String,Object>of() : deliveries.get(0);
+        Integer eta = delivery.get("eta_minutes") instanceof Number minutes ? minutes.intValue() : null;
         return new OrderDetailResponse(
                 str(row.get("order_no")), str(row.get("status")), statusText(str(row.get("status"))),
                 money(decimal(row.get("amount"))), money(decimal(row.get("delivery_fee"))),
                 money(decimal(row.get("discount"))), money(decimal(row.get("pay_amount"))),
                 formatTs(row.get("pay_expire_at")), str(row.get("warehouse_id")),
-                null, null, str(row.get("snapshot_no")), SplitRatio.FIXED,
+                str(delivery.get("delivery_no")), eta, str(row.get("snapshot_no")), SplitRatio.FIXED,
                 parseAddress(str(row.get("address_json"))),
                 str(row.get("greeting_card")), str(row.get("cancel_reason")),
                 items, formatTs(row.get("created_at")));

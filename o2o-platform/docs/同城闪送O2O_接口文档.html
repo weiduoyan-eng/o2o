@@ -9,7 +9,7 @@ b,a{color:#07665d}code,pre{font:14px/1.6 Consolas,monospace}pre{background:#1024
 input{width:100%;box-sizing:border-box;padding:14px;border:1px solid #b3c7da;border-radius:8px}
 nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 </style><main><small>同城闪送 O2O　/　开发与联调</small>
-<h1>接口手册 · 1.7.0</h1>
+<h1>接口手册 · 1.8.0</h1>
 <p>本地 Mock 使用 <code>http://127.0.0.1:8080</code>。下载 <a href="openapi.yaml">OpenAPI 契约</a>。下方按业务域列出所有操作，展开可查字段、约束和请求响应样例。样例中的编号和日期仅用于说明。</p>
 <details open><summary><b>1.2 迁移与调用顺序</b></summary>
 <p>登录获取 token，受保护操作使用 Authorization 请求头，值为 Bearer 加空格和 token。角色以每个操作声明为准。后台使用本地 /mock/token?role=HQ 获取测试令牌。Mock 只在隔离环境使用。</p>
@@ -2043,10 +2043,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                         &quot;description&quot;: &quot;元，两位小数&quot;
                       },
                       &quot;originalPrice&quot;: {
-                        &quot;type&quot;: &quot;string&quot;
+                        &quot;type&quot;: &quot;string&quot;,
+                        &quot;nullable&quot;: true
                       },
                       &quot;coverUrl&quot;: {
-                        &quot;type&quot;: &quot;string&quot;
+                        &quot;type&quot;: &quot;string&quot;,
+                        &quot;nullable&quot;: true
                       },
                       &quot;shelfCode&quot;: {
                         &quot;type&quot;: &quot;string&quot;,
@@ -2103,10 +2105,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                         &quot;type&quot;: &quot;string&quot;
                       },
                       &quot;originalPrice&quot;: {
-                        &quot;type&quot;: &quot;string&quot;
+                        &quot;type&quot;: &quot;string&quot;,
+                        &quot;nullable&quot;: true
                       },
                       &quot;coverUrl&quot;: {
-                        &quot;type&quot;: &quot;string&quot;
+                        &quot;type&quot;: &quot;string&quot;,
+                        &quot;nullable&quot;: true
                       },
                       &quot;shelfCode&quot;: {
                         &quot;type&quot;: &quot;string&quot;
@@ -2220,10 +2224,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                       &quot;description&quot;: &quot;元，两位小数&quot;
                     },
                     &quot;originalPrice&quot;: {
-                      &quot;type&quot;: &quot;string&quot;
+                      &quot;type&quot;: &quot;string&quot;,
+                      &quot;nullable&quot;: true
                     },
                     &quot;coverUrl&quot;: {
-                      &quot;type&quot;: &quot;string&quot;
+                      &quot;type&quot;: &quot;string&quot;,
+                      &quot;nullable&quot;: true
                     },
                     &quot;shelfCode&quot;: {
                       &quot;type&quot;: &quot;string&quot;,
@@ -2300,10 +2306,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                   &quot;type&quot;: &quot;string&quot;
                 },
                 &quot;originalPrice&quot;: {
-                  &quot;type&quot;: &quot;string&quot;
+                  &quot;type&quot;: &quot;string&quot;,
+                  &quot;nullable&quot;: true
                 },
                 &quot;coverUrl&quot;: {
-                  &quot;type&quot;: &quot;string&quot;
+                  &quot;type&quot;: &quot;string&quot;,
+                  &quot;nullable&quot;: true
                 },
                 &quot;shelfCode&quot;: {
                   &quot;type&quot;: &quot;string&quot;
@@ -2579,10 +2587,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                         &quot;description&quot;: &quot;元，两位小数&quot;
                       },
                       &quot;originalPrice&quot;: {
-                        &quot;type&quot;: &quot;string&quot;
+                        &quot;type&quot;: &quot;string&quot;,
+                        &quot;nullable&quot;: true
                       },
                       &quot;coverUrl&quot;: {
-                        &quot;type&quot;: &quot;string&quot;
+                        &quot;type&quot;: &quot;string&quot;,
+                        &quot;nullable&quot;: true
                       },
                       &quot;shelfCode&quot;: {
                         &quot;type&quot;: &quot;string&quot;,
@@ -2651,10 +2661,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                         &quot;type&quot;: &quot;string&quot;
                       },
                       &quot;originalPrice&quot;: {
-                        &quot;type&quot;: &quot;string&quot;
+                        &quot;type&quot;: &quot;string&quot;,
+                        &quot;nullable&quot;: true
                       },
                       &quot;coverUrl&quot;: {
-                        &quot;type&quot;: &quot;string&quot;
+                        &quot;type&quot;: &quot;string&quot;,
+                        &quot;nullable&quot;: true
                       },
                       &quot;shelfCode&quot;: {
                         &quot;type&quot;: &quot;string&quot;
@@ -4738,6 +4750,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
       &quot;lng&quot;: 113.956,
       &quot;lat&quot;: 22.543
     },
+    &quot;remainSeconds&quot;: 720,
     &quot;remainMinutes&quot;: 12,
     &quot;etaAt&quot;: &quot;2026-12-22 10:30:00&quot;,
     &quot;track&quot;: [
@@ -4817,14 +4830,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                 },
                 &quot;currentLocation&quot;: {
                   &quot;type&quot;: &quot;object&quot;,
-                  &quot;properties&quot;: {
-                    &quot;lng&quot;: {
-                      &quot;type&quot;: &quot;number&quot;
-                    },
-                    &quot;lat&quot;: {
-                      &quot;type&quot;: &quot;number&quot;
-                    }
-                  }
+                  &quot;nullable&quot;: true
                 },
                 &quot;remainMinutes&quot;: {
                   &quot;type&quot;: &quot;integer&quot;
@@ -4859,6 +4865,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                 &quot;rider&quot;,
                 &quot;currentLocation&quot;,
                 &quot;remainMinutes&quot;,
+                &quot;remainSeconds&quot;,
                 &quot;etaAt&quot;,
                 &quot;track&quot;
               ],
@@ -4888,6 +4895,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                 },
                 &quot;currentLocation&quot;: {
                   &quot;type&quot;: &quot;object&quot;,
+                  &quot;nullable&quot;: true,
                   &quot;required&quot;: [
                     &quot;lng&quot;,
                     &quot;lat&quot;
@@ -4900,6 +4908,10 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                       &quot;type&quot;: &quot;number&quot;
                     }
                   }
+                },
+                &quot;remainSeconds&quot;: {
+                  &quot;type&quot;: &quot;integer&quot;,
+                  &quot;minimum&quot;: 0
                 },
                 &quot;remainMinutes&quot;: {
                   &quot;type&quot;: &quot;integer&quot;
@@ -7676,10 +7688,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
               &quot;description&quot;: &quot;元，两位小数&quot;
             },
             &quot;originalPrice&quot;: {
-              &quot;type&quot;: &quot;string&quot;
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;nullable&quot;: true
             },
             &quot;coverUrl&quot;: {
-              &quot;type&quot;: &quot;string&quot;
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;nullable&quot;: true
             },
             &quot;shelfCode&quot;: {
               &quot;type&quot;: &quot;string&quot;,
@@ -7956,10 +7970,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
               &quot;description&quot;: &quot;元，两位小数&quot;
             },
             &quot;originalPrice&quot;: {
-              &quot;type&quot;: &quot;string&quot;
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;nullable&quot;: true
             },
             &quot;coverUrl&quot;: {
-              &quot;type&quot;: &quot;string&quot;
+              &quot;type&quot;: &quot;string&quot;,
+              &quot;nullable&quot;: true
             },
             &quot;shelfCode&quot;: {
               &quot;type&quot;: &quot;string&quot;,

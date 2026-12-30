@@ -71,7 +71,7 @@ public class ProductController {
         if (body == null || body.get("items") == null || body.get("warehouseId") == null) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "items and warehouseId are required");
         }
-        return ApiResponse.ok(data.cart(body.get("items")));
+        return ApiResponse.ok(data.cart(body.get("items"),body.get("warehouseId").toString()));
     }
 
     @PostMapping("/greeting-cards")

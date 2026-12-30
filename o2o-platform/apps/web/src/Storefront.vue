@@ -1,6 +1,6 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
-import { createOrder, getBanners, getProducts, getProductDetail, getProductStock, precheckOrder, routeWarehouse, submitGreetingCard } from './api/auth'
+import { computed, onUnmounted, reactive, ref } from 'vue'
+import { confirmReceipt, createOrder, getDeliveryTrack, getOrderDetail, getBanners, getProducts, getProductDetail, getProductStock, precheckOrder, routeWarehouse, submitGreetingCard, topupSuggest } from './api/auth'
 
 const props = defineProps({ token: String })
 const stores = [
@@ -20,6 +20,63 @@ const busy = ref(false)
 const error = ref('')
 const active = ref(null)
 const receipt = ref('')
+const orderNumber = ref('')
+const fulfillment = ref(null)
+const liveTrack = ref(null)
+const secondsLeft = ref(0)
+const trackError = ref('')
+let polling
+let clock
+let trackingGeneration = 0
+
+function stopTracking() {
+  trackingGeneration++
+  clearInterval(polling)
+  clearInterval(clock)
+}
+
+onUnmounted(stopTracking)
+
+function watchOrder() {
+  stopTracking()
+  fulfillment.value = null
+  liveTrack.value = null
+  const id = orderNumber.value.trim()
+  const ticket = trackingGeneration
+  let pollingNow = false
+  const poll = async () => {
+    if (pollingNow) return
+    pollingNow = true
+    try {
+      const detail = await value(getOrderDetail(props.token, id))
+      const track = detail.deliveryNo ? await value(getDeliveryTrack(props.token, detail.deliveryNo)) : null
+      if (ticket !== trackingGeneration) return
+      fulfillment.value = detail
+      liveTrack.value = track
+      secondsLeft.value = track?.remainSeconds || 0
+      trackError.value = ''
+      if (['COMPLETED', 'CANCELLED', 'REFUNDING', 'REFUNDED'].includes(detail.status)) stopTracking()
+    } catch (failure) {
+      if (ticket === trackingGeneration) trackError.value = message(failure)
+    } finally {
+      pollingNow = false
+    }
+  }
+  polling = setInterval(poll, 10000)
+  clock = setInterval(() => { secondsLeft.value = Math.max(0, secondsLeft.value - 1) }, 1000)
+  void poll()
+}
+
+async function receiveOrder() {
+  if (!fulfillment.value) return
+  try {
+    await value(confirmReceipt(props.token, fulfillment.value.orderNo))
+    watchOrder()
+  } catch (failure) {
+    trackError.value = message(failure)
+  }
+}
+
 let generation = 0
 let activeSearch = ''
 const more = computed(() => products.value.length < total.value)
@@ -87,7 +144,7 @@ async function open(product) {
   const shop = warehouse.value
   const location = locationForOrder()
   const order = reactive({ product, shop, location, busy: true, quote: null, error: '', key: '', payload: null,
-    receiver: '', phone: '', detail: '', greeting: '', bundle: [], supportCard: false })
+    receiver: '', phone: '', detail: '', greeting: '', bundle: [], supportCard: false, topup: null })
   active.value = order
   receipt.value = ''
   try {
@@ -103,10 +160,35 @@ async function open(product) {
     order.items = [{ skuId, qty: 1 }]
     const { lng, lat } = location
     order.quote = await value(precheckOrder(props.token, { items: order.items, lng, lat }))
+    order.topup = await value(topupSuggest(props.token, { items: order.items, warehouseId: shop.warehouseId }))
     if (order.quote.warehouseId !== shop.warehouseId) {
       order.quote = null
       throw new Error('配送仓已变化，请重新选择位置')
     }
+  } catch (failure) {
+    order.error = message(failure)
+  } finally {
+    order.busy = false
+  }
+}
+
+async function addToOrder(product) {
+  const order = active.value
+  if (!order || order.busy) return
+  order.busy = true
+  order.error = ''
+  try {
+    const stock = await value(getProductStock(props.token, product.spuId, order.shop.warehouseId))
+    const skuId = stock.skuId.split(',').find(sku => order.shop.supportedSkus.includes(sku))
+    if (!skuId || stock.available < 1) throw new Error('凑单商品库存不足')
+    const items = [...order.items, { skuId, qty: 1 }]
+    const { lng, lat } = order.location
+    const quote = await value(precheckOrder(props.token, { items, lng, lat }))
+    if (quote.warehouseId !== order.shop.warehouseId) throw new Error('配送仓已变化，请重新选择位置')
+    const topup = await value(topupSuggest(props.token, { items, warehouseId: order.shop.warehouseId }))
+    order.items = items
+    order.quote = quote
+    order.topup = topup
   } catch (failure) {
     order.error = message(failure)
   } finally {
@@ -135,7 +217,9 @@ async function checkout() {
     }
     const result = await value(createOrder(props.token, payload, order.key))
     receipt.value = `待支付订单 ${result.orderNo}，应付 ¥${result.payAmount}`
+    orderNumber.value = result.orderNo
     active.value = null
+    watchOrder()
   } catch (failure) {
     order.error = message(failure)
   } finally {
@@ -168,6 +252,19 @@ async function checkout() {
     </form>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="receipt" role="status">{{ receipt }}</p>
+    <form v-if="token" class="store-controls" @submit.prevent="watchOrder">
+      <input v-model="orderNumber" required aria-label="查询订单号" placeholder="输入订单号查看履约">
+      <button>跟踪订单</button>
+    </form>
+    <p v-if="trackError" role="alert">{{ trackError }}</p>
+    <section v-if="fulfillment" aria-label="配送进度">
+      <p>{{ fulfillment.statusText || fulfillment.status }}<span v-if="liveTrack && secondsLeft"> · 预计还需 {{ Math.floor(secondsLeft / 60) }} 分 {{ secondsLeft % 60 }} 秒</span></p>
+      <p v-if="liveTrack?.rider?.name">{{ liveTrack.rider.name }} {{ liveTrack.rider.phoneMasked }}</p>
+      <ol v-if="liveTrack?.track?.length">
+        <li v-for="(point, index) in liveTrack.track.slice(-5)" :key="index">{{ point.at }} · {{ point.lng }}, {{ point.lat }}</li>
+      </ol>
+      <button v-if="fulfillment.status === 'DELIVERING'" type="button" @click="receiveOrder">确认签收</button>
+    </section>
     <div class="store-grid">
       <article v-for="product in products" :key="product.spuId">
         <h3>{{ product.title }}</h3>
@@ -183,11 +280,16 @@ async function checkout() {
           <h3>{{ active.product.title }}</h3>
           <button type="button" :disabled="active.busy" @click="active = null">关闭</button>
         </header>
-        <p>{{ active.shop.warehouseName }} · 1 件</p>
+        <p>{{ active.shop.warehouseName }} · {{ active.items?.length || 1 }} 件</p>
         <ul v-if="active.bundle.length" aria-label="礼盒明细">
           <li v-for="(item, index) in active.bundle" :key="index">{{ item.name }} × {{ item.qty }}</li>
         </ul>
         <p v-if="active.quote">商品 ¥{{ active.quote.amount }} · 运费 ¥{{ active.quote.deliveryFee }} · 应付 ¥{{ active.quote.payAmount }}</p>
+        <div v-if="active.topup && !active.topup.freeDelivery">
+          <p>再购 ¥{{ active.topup.gapAmount }} 免配送费</p>
+          <button v-for="suggestion in active.topup.suggestions" :key="suggestion.spuId"
+            type="button" :disabled="active.busy" @click="addToOrder(suggestion)">加购 {{ suggestion.title }} ¥{{ suggestion.price }}</button>
+        </div>
         <p v-if="active.error" role="alert">{{ active.error }}</p>
         <label>收货人<input v-model="active.receiver" required maxlength="40"></label>
         <label>手机号<input v-model="active.phone" type="tel" required pattern="1[3-9][0-9]{9}"></label>

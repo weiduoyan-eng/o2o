@@ -278,7 +278,9 @@ public class MockData {
     }
 
 
-    public Map<String,Object> cart(Object items) {
+    public Map<String,Object> cart(Object items) { return cart(items,null); }
+
+    public Map<String,Object> cart(Object items,String warehouse) {
         java.math.BigDecimal amount = new java.math.BigDecimal("0.00");
         var used = new java.util.HashSet<String>();
         for (Object raw : (List<?>)items) {
@@ -293,10 +295,15 @@ public class MockData {
         }
         var threshold = new java.math.BigDecimal("29.00");
         boolean free = amount.compareTo(threshold) >= 0;
+        var amountForSort=amount;
         return map("currentAmount",amount.toPlainString(),"threshold","29.00",
                 "gapAmount",free ? "0.00" : threshold.subtract(amount).toPlainString(),
                 "freeDelivery",free,"suggestions",free ? List.of() : catalog().stream()
-                        .filter(p -> !used.contains(p.get("spuId"))).limit(3).toList());
+                        .filter(p -> !used.contains(p.get("spuId")))
+                        .filter(p -> warehouse==null || stocked(warehouse,p.get("spuId").toString()))
+                        .sorted(java.util.Comparator.comparing(p -> new java.math.BigDecimal(p.get("price").toString())
+                                .subtract(threshold.subtract(amountForSort)).abs()))
+                        .limit(3).toList());
     }
 
     // Mirror the two online seed warehouses. The mock does not read the live warehouse table.

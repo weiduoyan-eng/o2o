@@ -26,12 +26,6 @@ public class DeliveryTrackService {
 
     private static final DateTimeFormatter TS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final Set<String> FINISHED_STATUS = Set.of("SIGNED", "COMPLETED", "CANCELLED");
-    private static final Set<String> MOVING_STATUS = Set.of("PICKED", "WAIT_PICKUP", "DELIVERING");
-    private static final double PICKUP_LNG = 113.950;
-    private static final double PICKUP_LAT = 22.540;
-    private static final double DROP_LNG = 113.964;
-    private static final double DROP_LAT = 22.532;
-
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
@@ -50,7 +44,7 @@ public class DeliveryTrackService {
         String no = deliveryNo.trim();
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT d.delivery_no, d.order_no, d.status, d.rider_name, d.rider_phone, "
-                        + "d.track_json, d.eta_minutes, d.eta_at, d.created_at, o.user_id "
+                        + "d.track_json, d.eta_minutes, d.eta_at, d.created_at, o.user_id, o.status AS order_status "
                         + "FROM t_delivery d JOIN t_order o ON o.order_no = d.order_no "
                         + "WHERE d.delivery_no = ?",
                 no);
@@ -59,6 +53,7 @@ public class DeliveryTrackService {
         }
         Map<String, Object> row = rows.get(0);
         String status = str(row.get("status"));
+        if ("COMPLETED".equals(row.get("order_status")) && !"CANCELLED".equals(status)) status="SIGNED";
         LocalDateTime now = LocalDateTime.now();
         int etaMinutes = row.get("eta_minutes") == null ? 28 : ((Number) row.get("eta_minutes")).intValue();
         LocalDateTime etaAt = toDateTime(row.get("eta_at"));
@@ -66,29 +61,19 @@ public class DeliveryTrackService {
             LocalDateTime createdAt = toDateTime(row.get("created_at"));
             etaAt = createdAt == null ? now.plusMinutes(etaMinutes) : createdAt.plusMinutes(etaMinutes);
         }
-        int remainMinutes = FINISHED_STATUS.contains(status)
-                ? 0
-                : Math.max(0, (int) Math.ceil(Duration.between(now, etaAt).toSeconds() / 60.0));
-
+        long remainSeconds = FINISHED_STATUS.contains(status) ? 0 : Math.max(0,Duration.between(now,etaAt).toSeconds());
+        int remainMinutes = (int)Math.ceil(remainSeconds / 60.0);
         List<DeliveryTrackResponse.TrackPoint> track = parseTrack(str(row.get("track_json")));
-        if (track.isEmpty() && MOVING_STATUS.contains(status)) {
-            track = demoTrack(now, etaMinutes, remainMinutes);
-        }
-
         DeliveryTrackResponse.Location currentLocation = null;
         if (!track.isEmpty()) {
-            DeliveryTrackResponse.TrackPoint last = track.get(track.size() - 1);
-            currentLocation = new DeliveryTrackResponse.Location(last.lng(), last.lat());
-        } else if (FINISHED_STATUS.contains(status)) {
-            currentLocation = new DeliveryTrackResponse.Location(DROP_LNG, DROP_LAT);
-        } else {
-            currentLocation = new DeliveryTrackResponse.Location(PICKUP_LNG, PICKUP_LAT);
+            var last = track.get(track.size()-1);
+            currentLocation = new DeliveryTrackResponse.Location(last.lng(),last.lat());
         }
 
         DeliveryTrackResponse.Rider rider = new DeliveryTrackResponse.Rider(
                 str(row.get("rider_name")), str(row.get("rider_phone")));
         return new DeliveryTrackResponse(no, status, rider, currentLocation, remainMinutes,
-                etaAt.format(TS_FMT), track);
+                etaAt.format(TS_FMT), remainSeconds, track);
     }
 
     private List<DeliveryTrackResponse.TrackPoint> parseTrack(String json) {
@@ -109,27 +94,6 @@ public class DeliveryTrackService {
             points.clear();
         }
         return points;
-    }
-
-    /** 开发态无真实轨迹上报时，根据倒计时进度沿取送路线插值 4 个动态打点 */
-    private List<DeliveryTrackResponse.TrackPoint> demoTrack(LocalDateTime now, int etaMinutes, int remainMinutes) {
-        double total = Math.max(1, etaMinutes);
-        double progress = Math.max(0.55, Math.min(0.92, 1.0 - remainMinutes / total));
-        double[] ratios = {0.05, progress * 0.35, progress * 0.70, progress};
-        int[] offsets = {12, 8, 4, 0};
-        List<DeliveryTrackResponse.TrackPoint> points = new ArrayList<>();
-        for (int i = 0; i < ratios.length; i++) {
-            double r = ratios[i];
-            points.add(new DeliveryTrackResponse.TrackPoint(
-                    round(PICKUP_LNG + (DROP_LNG - PICKUP_LNG) * r),
-                    round(PICKUP_LAT + (DROP_LAT - PICKUP_LAT) * r),
-                    now.minusMinutes(offsets[i]).format(TS_FMT)));
-        }
-        return points;
-    }
-
-    private static double round(double v) {
-        return Math.round(v * 1_000_000.0) / 1_000_000.0;
     }
 
     private static LocalDateTime toDateTime(Object value) {

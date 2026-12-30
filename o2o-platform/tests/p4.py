@@ -307,6 +307,43 @@ def verify_exports(db):
     print("PASS M04 exported net values and 101 groups in CSV/XLSX",flush=True)
 
 
+def verify_fulfillment(db):
+    expect=p3.expect
+    items=[dict(skuId="SKU-1003-01",qty=1)]
+    location=dict(lng=114.06,lat=22.55)
+    order=dict(items=items,warehouseId="1002",
+               address=dict(receiver="test",phone="13800000000",detail="test",location=location))
+    price=db.query("SELECT price FROM t_sku WHERE sku_id='SKU-1003-01'")
+    try:
+        for amount,gap,fee in (("28.99","0.01","5.00"),("29.00","0.00","0.00")):
+            db.query(f"UPDATE t_sku SET price={amount} WHERE sku_id='SKU-1003-01'")
+            topup=expect(17,200,0,body=dict(items=items,warehouseId="1002"))
+            assert topup["gapAmount"]==gap and topup["freeDelivery"]==(fee=="0.00")
+            if gap!="0.00":
+                recommended=[r["spuId"] for r in topup["suggestions"]]
+                assert recommended[0]=="SPU-1001" and "SPU-1002" not in recommended
+                for spu in recommended:
+                    assert int(db.query("SELECT COUNT(*) FROM t_inventory i JOIN t_sku s ON s.sku_id=i.sku_id "
+                                        f"WHERE i.warehouse_id=1002 AND i.available>0 AND s.spu_id='{spu}'"))>0
+            else:
+                assert not topup["suggestions"]
+            precheck=expect(19,200,0,body=dict(items=items,**location))
+            data=expect(20,200,0,body=order,target="trade2")
+            assert precheck["deliveryFee"]==data["deliveryFee"]==fee
+            expect(24,200,0,ids=dict(orderNo=data["orderNo"]))
+        sku=p3.seed+"6"
+        did=db.query(f"SELECT delivery_no FROM t_delivery WHERE order_no='{sku}'")
+        db.query(f"UPDATE t_delivery SET eta_at=NOW()+INTERVAL 75 SECOND WHERE delivery_no='{did}'")
+        options=dict(ids=dict(deliveryNo=did),role="CONSUMER")
+        early=expect(31,200,0,**options)
+        db.query(f"UPDATE t_delivery SET eta_at=NOW()-INTERVAL 1 SECOND WHERE delivery_no='{did}'")
+        late=expect(31,200,0,**options,target="trade2")
+        assert 60 < early["remainSeconds"]<=75 and late["remainSeconds"]==0
+    finally:
+        db.query(f"UPDATE t_sku SET price={price} WHERE sku_id='SKU-1003-01'")
+    print("PASS M08 28.99/29.00 fee boundary and countdown",flush=True)
+
+
 def verify_gift(db):
     import zipfile
     from urllib.parse import urlsplit,parse_qs
@@ -495,6 +532,7 @@ def verify_shared(db):
     verify_settlements(db,order)
     verify_admin(db)
     verify_gift(db)
+    verify_fulfillment(db)
 
 
 def matrix():
