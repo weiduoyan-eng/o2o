@@ -72,6 +72,13 @@ public class MockOrders {
 
     public synchronized Map<String,Object> create(Map<String,Object> input) {
         String id = "O" + UUID.randomUUID().toString().replace("-", "");
+        if (input.get("greetingCardId") instanceof String saved) {
+            if (input.containsKey("greetingCard")) throw new BizException(ErrorCode.INVALID_PARAMETER);
+            input = new LinkedHashMap<>(input);
+            input.put("greetingCard",data.readCard(saved));
+        }
+        if (input.get("greetingCard") instanceof String text && text.isBlank())
+            throw new BizException(ErrorCode.INVALID_PARAMETER);
         var row = data.orderData();
         data.price(row,input,false);
         row.put("orderNo", id);

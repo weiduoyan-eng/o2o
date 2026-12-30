@@ -2,7 +2,9 @@
 
 依据 `docs/openapi.yaml`（OpenAPI 3.0.3，56 个操作）与《同城闪送O2O_系统总体框架.html》搭建的第一阶段交付物，对应模块 **M10 数据库与接口先行**。
 
-当前业务服务与 Mock 契约为 v1.6.0，详见 [离线接口手册](docs/同城闪送O2O_接口文档.html) 和 [P3 双端验收](docs/p3-validation.md)。修改 YAML 后需重新打包 Mock。
+当前业务服务与 Mock 契约为 v1.7.0，详见 [离线接口手册](docs/同城闪送O2O_接口文档.html) 和 [P3 双端验收](docs/p3-validation.md)。修改 YAML 后需重新打包 Mock。
+
+[M07 礼赠](docs/m07-gifts.md) 支持贺卡草稿、礼盒订单快照和可扫码的推广海报。
 
 [M06 同城商城](docs/m06-storefront.md) 支持定位选仓、按仓搜索分页和半屏下单。
 

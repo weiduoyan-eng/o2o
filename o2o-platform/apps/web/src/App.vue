@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { wxLogin, refreshToken, getUserProfile, bindReferral, generatePoster, reverseGeo, routeWarehouse, nearbyWarehouses, getMockToken, getFences, createFence, updateFence, deleteFence, getBanners, getProducts, getProductDetail, getProductStock, topupSuggest, submitGreetingCard, precheckOrder, createOrder, getOrders, getOrderDetail, payOrder, cancelOrder, refundOrder, confirmReceipt, getOrderStatusLog, getCallbackSign, sendPaymentCallback, getRefundCallbackSign, sendRefundCallback, createDelivery, getDeliveryTrack, addDeliveryTip, escalateDelivery, getDeliveryCallbackSign, sendDeliveryCallback, getSettlementLedger, getSettlementSummary, getSettlementStatements, exportStatements, getExportTask, downloadExportTask, executeProfitShare, rollbackProfitShare, getProfitShareCallbackSign, sendProfitShareCallback, getProfitShareCallbackState, getAdminWarehouses, createAdminWarehouse, auditAdminWarehouse, updateAdminWarehouseStatus, getAdminProducts, createAdminProduct, updateAdminProduct, getAdminOrders, interveneAdminOrder, getAdminDashboardOverview, getAdminFulfillmentReport, getAdminAuditLogs, createVoiceCall, getVoiceCall, createNotification } from './api/auth'
 
 const code = ref('wx-code-demo-001')
-const referrerId = ref('MKT-0088')
+const referrerId = ref(new URLSearchParams(window.location.search).get('referrerId') || 'MKT-0088')
 const loading = ref(false)
 const result = ref(null)
 const error = ref('')
@@ -5139,11 +5139,11 @@ async function copyToken() {
       <div class="hint">服务端合成 PNG，二维码指向当前用户推广码，扫码即绑定归因关系</div>
       <div v-if="posterError" class="alert error">{{ posterError }}</div>
       <template v-if="posterResult">
-        <div class="alert success">海报已合成 · 有效期 {{ posterResult.expireIn }} 秒</div>
+        <div class="alert success">海报已合成</div>
         <div class="kv">
           <span class="k">qrScene</span><span class="v mono">{{ posterResult.qrScene }}</span>
           <span class="k">posterUrl</span><span class="v mono"><a :href="posterResult.posterUrl" target="_blank" rel="noopener">{{ posterResult.posterUrl }}</a></span>
-          <span class="k">expireIn</span><span class="v mono">{{ posterResult.expireIn }}</span>
+          <span class="k">推广链接</span><span class="v mono"><a :href="posterResult.shareUrl">{{ posterResult.shareUrl }}</a></span>
         </div>
         <div class="poster-preview">
           <img :src="posterResult.posterUrl" alt="分享海报" />

@@ -692,3 +692,11 @@ CREATE TABLE IF NOT EXISTS t_api_receipt (
   expires_at DATETIME NOT NULL,
   INDEX idx_receipt_expiry(expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS t_greeting_card (
+  card_id VARCHAR(36) PRIMARY KEY,
+  user_id VARCHAR(64) NOT NULL,
+  content VARCHAR(20) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_card_owner (user_id,created_at)
+);

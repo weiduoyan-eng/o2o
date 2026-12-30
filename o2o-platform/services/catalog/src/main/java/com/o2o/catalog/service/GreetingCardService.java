@@ -13,6 +13,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class GreetingCardService {
 
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    public GreetingCardService(org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
     private static final int MAX_LENGTH = 20;
 
     public GreetingCardResponse submit(GreetingCardRequest request) {
@@ -24,6 +30,9 @@ public class GreetingCardService {
         if (length < 1 || length > MAX_LENGTH) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "content must be 1-20 chars");
         }
-        return new GreetingCardResponse(true, length);
+        String id = java.util.UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO t_greeting_card(card_id,user_id,content) VALUES(?,?,?)",
+                id,com.o2o.common.UserContext.userId(),content);
+        return new GreetingCardResponse(true,length,id);
     }
 }

@@ -13,6 +13,9 @@ public class OrderCreateRequest {
     private String addressId;
     private Map<String, Object> address;
     private String greetingCard;
+    private String greetingCardId;
+    public String getGreetingCardId() { return greetingCardId; }
+    public void setGreetingCardId(String value) { greetingCardId = value; }
 
     public List<CartItem> getItems() { return items; }
     public void setItems(List<CartItem> items) { this.items = items; }

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.6.0
+  version: 1.7.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。详见配套 HTML。
   contact:
     name: 乙方技术总包
@@ -311,7 +311,8 @@ paths:
                 traceId: demo-trace
                 data:
                   posterUrl: https://cdn.example.com/poster/REF-SOUTH-001.png
-                  qrScene: REF-SOUTH-001
+                  qrScene: referrerId=REF-SOUTH-001
+                  shareUrl: http://localhost:5173/?referrerId=REF-SOUTH-001
                   expireIn: 1800
         '400':
           $ref: '#/components/responses/Error400'
@@ -1187,6 +1188,7 @@ paths:
                 traceId: demo-trace
                 data:
                   length: 4
+                  cardId: 08b3db71-7eb5-4bbf-9959-5718bcc7541f
                   saved: true
         '400':
           $ref: '#/components/responses/Error400'
@@ -4580,6 +4582,10 @@ components:
         addressId:
           type: string
           description: 仅辅助标识，仍须传入 address 快照
+        greetingCardId:
+          type: string
+          format: uuid
+          description: 已保存且属于当前用户的贺卡。与 greetingCard 二选一，共享数据库环境可跨服务读取。
         greetingCard:
           type: string
           maxLength: 20
@@ -4828,6 +4834,9 @@ components:
       allOf:
       - type: object
         properties:
+          shareUrl:
+            type: string
+            format: uri
           posterUrl:
             type: string
             format: uri
@@ -4839,8 +4848,12 @@ components:
         required:
         - posterUrl
         - qrScene
+        - shareUrl
         - expireIn
         properties:
+          shareUrl:
+            type: string
+            format: uri
           posterUrl:
             type: string
           qrScene:
@@ -5272,9 +5285,13 @@ components:
     PostV1GreetingCardsResult:
       type: object
       required:
+      - cardId
       - length
       - saved
       properties:
+        cardId:
+          type: string
+          format: uuid
         length:
           type: integer
         saved:

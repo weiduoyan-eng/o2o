@@ -6,5 +6,6 @@ package com.o2o.identity.dto;
 public record PosterResponse(
         String posterUrl,
         String qrScene,
-        int expireIn
+        int expireIn,
+        String shareUrl
 ) {}

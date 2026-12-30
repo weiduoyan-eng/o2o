@@ -66,7 +66,7 @@ public class OrderCreateService {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "invalid warehouseId");
         }
         if (request.getGreetingCard() != null
-                && request.getGreetingCard().codePointCount(0, request.getGreetingCard().length()) > 20) {
+                && (request.getGreetingCard().isBlank() || request.getGreetingCard().codePointCount(0, request.getGreetingCard().length()) > 20)) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "greetingCard must be 1-20 chars");
         }
 
@@ -86,6 +86,15 @@ public class OrderCreateService {
         OrderData existing = findByIdempotencyKey(idempotencyKey);
         if (existing != null) {
             return new OrderCreateOutcome(true, existing);
+        }
+
+        String greeting = request.getGreetingCard();
+        if (request.getGreetingCardId() != null) {
+            if (greeting != null) throw new BizException(ErrorCode.INVALID_PARAMETER,"Provide only one greeting card source");
+            var cards = jdbc.queryForList("SELECT content FROM t_greeting_card WHERE card_id=? AND user_id=?",
+                    String.class,request.getGreetingCardId(),userId);
+            if (cards.isEmpty()) throw new BizException(ErrorCode.NOT_FOUND,"Greeting card not found");
+            greeting = cards.get(0);
         }
 
         double distanceKm = precheck.requireServiceable(warehouseId, request.getAddress());
@@ -108,6 +117,13 @@ public class OrderCreateService {
             line.put("qty", entry.getValue());
             line.put("unitPrice", info.price().toPlainString());
             line.put("amount", lineAmount.toPlainString());
+            if (info.bundleJson() != null) {
+                try {
+                    line.put("bundleItems", objectMapper.readTree(info.bundleJson()));
+                } catch (com.fasterxml.jackson.core.JsonProcessingException invalid) {
+                    throw new BizException(ErrorCode.INVALID_STATE_TRANSITION,"Invalid gift bundle");
+                }
+            }
             snapshotItems.add(line);
         }
         amount = amount.setScale(2, RoundingMode.HALF_UP);
@@ -149,7 +165,7 @@ public class OrderCreateService {
                         + "VALUES (?, ?, ?, ?, ?, 'PENDING_PAY', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 BusinessNumber.nextId(), orderNo, userId == null ? "UNKNOWN" : userId, referrer, warehouseId,
                 amount, deliveryFee, discount, payAmount, Timestamp.valueOf(expireAt),
-                idempotencyKey, addressJson, request.getGreetingCard(), Timestamp.valueOf(now));
+                idempotencyKey, addressJson, greeting, Timestamp.valueOf(now));
 
         for (int i = 0; i < snapshotItems.size(); i++) {
             Map<String, Object> line = snapshotItems.get(i);
@@ -201,11 +217,11 @@ public class OrderCreateService {
         skuIds.forEach(ids::add);
         String placeholders = String.join(",", ids.stream().map(s -> "?").toList());
         Map<String, SkuInfo> infos = new LinkedHashMap<>();
-        jdbc.query("SELECT s.sku_id, s.spu_id, s.price, p.title FROM t_sku s "
+        jdbc.query("SELECT s.sku_id, s.spu_id, s.price, p.title, p.bundle_json FROM t_sku s "
                         + "LEFT JOIN t_product p ON p.spu_id = s.spu_id "
                         + "WHERE s.sku_id IN (" + placeholders + ") AND s.status = 'ON_SALE'",
                 (RowCallbackHandler) rs -> infos.put(rs.getString("sku_id"),
-                        new SkuInfo(rs.getString("spu_id"), rs.getString("title"), rs.getBigDecimal("price"))),
+                        new SkuInfo(rs.getString("spu_id"), rs.getString("title"), rs.getBigDecimal("price"),rs.getString("bundle_json"))),
                 ids.toArray());
         return infos;
     }
@@ -230,7 +246,7 @@ public class OrderCreateService {
     }
 
 
-    private record SkuInfo(String spuId, String title, BigDecimal price) {}
+    private record SkuInfo(String spuId, String title, BigDecimal price, String bundleJson) {}
 
     public record OrderCreateOutcome(boolean duplicate, OrderData data) {}
 }

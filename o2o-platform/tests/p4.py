@@ -307,6 +307,50 @@ def verify_exports(db):
     print("PASS M04 exported net values and 101 groups in CSV/XLSX",flush=True)
 
 
+def verify_gift(db):
+    import zipfile
+    from urllib.parse import urlsplit,parse_qs
+    poster = p3.expect(5,200,0,role="LOGIN",body=dict(scene="PRODUCT",productId="SPU-1001"))
+    parsed=urlsplit(poster["posterUrl"])
+    png = p3.http.open(p3.bases["identity"]+parsed.path,timeout=8).read()
+    file = p3.work/"gift-qr.png"
+    file.write_bytes(png)
+    jar,=Path("services/identity/target").glob("*.jar")
+    with zipfile.ZipFile(jar) as archive:
+        core,=[name for name in archive.namelist() if name.startswith("BOOT-INF/lib/core-") and name.endswith(".jar")]
+        decoder=p3.work/"qr-core.jar"
+        decoder.write_bytes(archive.read(core))
+    java=p3.work/"DecodeGiftQr.java"
+    java.write_text("""
+import com.google.zxing.*;
+import com.google.zxing.common.HybridBinarizer;
+import javax.imageio.ImageIO;
+import java.io.File;
+class DecodeGiftQr {
+    public static void main(String[] args) throws Exception {
+        var image = ImageIO.read(new File(args[0]));
+        int w = image.getWidth(), h = image.getHeight();
+        var source = new RGBLuminanceSource(w,h,image.getRGB(0,0,w,h,null,0,w));
+        System.out.print(new MultiFormatReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText());
+    }
+}
+""",encoding="utf8")
+    scanned=subprocess.check_output(["java","-cp",str(decoder),str(java),str(file)],timeout=20).decode()
+    assert scanned==poster["shareUrl"]
+    query=parse_qs(urlsplit(scanned).query)
+    assert query["productId"]==["SPU-1001"]
+    ref=query["referrerId"][0]
+    code="gift-scan-"+uuid.uuid4().hex
+    login=p3.expect(1,200,0,body=dict(code=code,referrerId=ref))
+    p3.tokens["GIFT_SCAN"]=login["token"]
+    p3.expect(4,200,0,role="GIFT_SCAN",body=dict(referrerId="OTHER"))
+    assert p3.expect(3,200,0,role="GIFT_SCAN")["referrerId"]==ref
+    count=db.query("SELECT COUNT(*) FROM t_order o JOIN t_order_snapshot s ON s.order_no=o.order_no "
+                   "WHERE CHAR_LENGTH(o.greeting_card)=20 AND JSON_LENGTH(s.items_json,'$[0].bundleItems')=2")
+    assert int(count)==1
+    print("PASS M07 PNG QR, scan attribution and gift snapshot",flush=True)
+
+
 def verify_admin(db):
     from urllib.parse import urlencode
     import json
@@ -450,6 +494,7 @@ def verify_shared(db):
     print("PASS Redis outage and cold restart replay",receipts,"receipts",flush=True)
     verify_settlements(db,order)
     verify_admin(db)
+    verify_gift(db)
 
 
 def matrix():

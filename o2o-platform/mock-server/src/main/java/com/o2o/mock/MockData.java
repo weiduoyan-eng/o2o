@@ -221,15 +221,37 @@ public class MockData {
         );
     }
 
+    private record Card(String owner,String content) {}
+    private final Map<String,Card> cards = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public String saveCard(String content) {
+        String id=java.util.UUID.randomUUID().toString();
+        cards.put(id,new Card(com.o2o.common.UserContext.userId(),content));
+        return id;
+    }
+
+    public String readCard(String id) {
+        Card card=cards.get(id);
+        if (card==null || !card.owner.equals(com.o2o.common.UserContext.userId()))
+            throw new BizException(ErrorCode.NOT_FOUND);
+        return card.content;
+    }
+
     public Map<String, Object> productDetail(String id) {
         var detail = catalog().stream().filter(item -> id.equals(item.get("spuId"))).findFirst()
                 .orElseGet(() -> product(id, "夏日清凉水果礼盒", "29.90", "39.90", "A-01", true, "AVAILABLE"));
-        detail.put("bundleItems", List.of(
-                map("name", "麒麟西瓜", "qty", 1, "imageUrl", "https://cdn.example.com/p/watermelon.jpg"),
-                map("name", "阳光玫瑰葡萄", "qty", 1, "imageUrl", "https://cdn.example.com/p/grape.jpg")
-        ));
-        detail.put("supportGreetingCard", true);
-        detail.put("greetingCardLimit", 20);
+        String product = detail.get("spuId").toString();
+        List<Map<String,Object>> components = switch (product) {
+            case "SPU-1001" -> List.of(map("name","麒麟西瓜","qty",1,"imageUrl","https://cdn.example.com/p/watermelon.jpg"),
+                    map("name","阳光玫瑰葡萄","qty",1,"imageUrl","https://cdn.example.com/p/grape.jpg"));
+            case "SPU-1002" -> List.of(map("name","精品咖啡豆250g","qty",1,"imageUrl",null),
+                    map("name","挂耳咖啡5片","qty",1,"imageUrl",null),map("name","手冲壶","qty",1,"imageUrl",null));
+            case "SPU-1005" -> List.of(map("name","巧克力","qty",2,"imageUrl",null),map("name","坚果","qty",3,"imageUrl",null));
+            default -> List.of();
+        };
+        detail.put("bundleItems",components);
+        detail.put("supportGreetingCard",!List.of("SPU-1003","SPU-1005").contains(product));
+        detail.put("greetingCardLimit",20);
         return detail;
     }
 

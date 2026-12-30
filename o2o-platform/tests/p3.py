@@ -315,6 +315,25 @@ def run(shared=False):
     small = expect(17,200,0,body={"items":[dict(skuId="SKU-1003-01",qty=1)],"warehouseId":"1001"})
     assert not small["freeDelivery"] and small["gapAmount"]=="9.10" and small["suggestions"]
     call(18)
+    unicode_card="祝"*19+"🎁"
+    card_key={"Idempotency-Key":str(uuid.uuid4())}
+    draft=expect(18,200,0,role="LOGIN",headers=card_key,body=dict(content=unicode_card))
+    assert draft["length"]==20 and draft==expect(18,200,0,role="LOGIN",headers=card_key,body=dict(content=unicode_card))
+    expect(18,400,40001,role="LOGIN",body=dict(content=unicode_card+"🎁"))
+    expect(18,400,40001,role="LOGIN",body=dict(content="  "))
+    gift=expect(15,200,0,ids=dict(id="SPU-1001"))
+    assert [(r["name"],r["qty"]) for r in gift["bundleItems"]]==[("麒麟西瓜",1),("阳光玫瑰葡萄",1)]
+    assert expect(15,200,0,ids=dict(id="SPU-1003"))["bundleItems"]==[]
+    if shared or mock_mode:
+        saved_order=dict(order,greetingCardId=draft["cardId"])
+        expect(20,404,40401,role="CONSUMER",body=saved_order)
+        gift_order=expect(20,200,0,body=saved_order)
+        gift_ids=dict(orderNo=gift_order["orderNo"])
+        assert expect(22,200,0,ids=gift_ids)["greetingCard"]==unicode_card
+        expect(24,200,0,ids=gift_ids)
+    poster=outputs[5]
+    from urllib.parse import urlsplit,parse_qs
+    assert parse_qs(urlsplit(poster["shareUrl"]).query)["referrerId"]==[poster["qrScene"].split("=",1)[1]]
     call(19,body=dict(items=cart,**loc))
     created = call(20,body=order)
     no = created.get("orderNo",seed+"1")

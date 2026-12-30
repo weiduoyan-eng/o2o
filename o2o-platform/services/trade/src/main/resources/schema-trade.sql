@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS t_product (
   title     VARCHAR(200) NOT NULL,
   price     DECIMAL(10,2) NOT NULL,
   status    VARCHAR(16) NOT NULL DEFAULT 'ON_SALE',
+  bundle_json TEXT DEFAULT NULL,
   deleted   TINYINT NOT NULL DEFAULT 0
 );
 
@@ -87,6 +88,8 @@ INSERT INTO t_product (id, spu_id, title, price) VALUES
 (3004, 'SPU-1004', '网红草莓慕斯蛋糕', 128.00),
 (3005, 'SPU-1005', '进口零食大礼包', 88.00),
 (3006, 'SPU-1006', '鲜花速递 · 浪漫玫瑰', 218.00);
+
+UPDATE t_product SET bundle_json='[{"name":"麒麟西瓜","qty":1},{"name":"阳光玫瑰葡萄","qty":1}]' WHERE spu_id='SPU-1001';
 
 CREATE TABLE IF NOT EXISTS t_referral (
   user_id BIGINT PRIMARY KEY,
@@ -109,7 +112,7 @@ CREATE TABLE IF NOT EXISTS t_order (
   paid_at         DATETIME DEFAULT NULL,
   completed_at    DATETIME DEFAULT NULL,
   address_json    TEXT NOT NULL,
-  greeting_card   VARCHAR(20) DEFAULT NULL,
+  greeting_card   VARCHAR(40) DEFAULT NULL,
   cancel_reason   VARCHAR(255) DEFAULT NULL,
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_order_no (order_no),
@@ -617,4 +620,12 @@ CREATE TABLE IF NOT EXISTS t_notification (
   UNIQUE KEY uk_notification_idem (idempotency_key),
   KEY idx_notification_user (user_id),
   KEY idx_notification_created (created_at)
+);
+
+CREATE TABLE IF NOT EXISTS t_greeting_card (
+  card_id VARCHAR(36) PRIMARY KEY,
+  user_id VARCHAR(64) NOT NULL,
+  content VARCHAR(40) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_card_owner (user_id,created_at)
 );

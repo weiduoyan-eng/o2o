@@ -93,6 +93,11 @@ public class AuthController {
         if (body == null || body.get("scene") == null) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "scene is required");
         }
-        return ApiResponse.ok(data.poster());
+        var poster = data.poster();
+        String user = UserContext.userId();
+        poster.put("qrScene","referrerId="+user);
+        poster.put("shareUrl",org.springframework.web.util.UriComponentsBuilder.fromUriString("http://localhost:5173/")
+                .queryParam("referrerId",user).build().encode().toUriString());
+        return ApiResponse.ok(poster);
     }
 }

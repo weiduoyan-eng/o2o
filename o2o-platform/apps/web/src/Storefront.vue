@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import { createOrder, getBanners, getProducts, getProductStock, precheckOrder, routeWarehouse } from './api/auth'
+import { createOrder, getBanners, getProducts, getProductDetail, getProductStock, precheckOrder, routeWarehouse, submitGreetingCard } from './api/auth'
 
 const props = defineProps({ token: String })
 const stores = [
@@ -10,7 +10,7 @@ const stores = [
 const selected = ref(0)
 const device = ref(null)
 const locationForOrder = () => selected.value === -1 ? device.value : stores[selected.value]
-const keyword = ref('')
+const keyword = ref(new URLSearchParams(window.location.search).get('productId') || '')
 const warehouse = ref(null)
 const banners = ref([])
 const products = ref([])
@@ -87,11 +87,16 @@ async function open(product) {
   const shop = warehouse.value
   const location = locationForOrder()
   const order = reactive({ product, shop, location, busy: true, quote: null, error: '', key: '', payload: null,
-    receiver: '', phone: '', detail: '' })
+    receiver: '', phone: '', detail: '', greeting: '', bundle: [], supportCard: false })
   active.value = order
   receipt.value = ''
   try {
-    const stock = await value(getProductStock(props.token, product.spuId, shop.warehouseId))
+    const [stock, detail] = await Promise.all([
+      value(getProductStock(props.token, product.spuId, shop.warehouseId)),
+      value(getProductDetail(product.spuId))
+    ])
+    order.bundle = detail.bundleItems || []
+    order.supportCard = detail.supportGreetingCard
     const available = shop.supportedSkus
     const skuId = stock.skuId.split(',').find(sku => available.includes(sku))
     if (!skuId || stock.available < 1) throw new Error('商品库存不足，请刷新列表')
@@ -116,6 +121,7 @@ async function checkout() {
   const payload = { items: order.items, warehouseId: order.shop.warehouseId,
     address: { receiver: order.receiver.trim(), phone: order.phone.trim(), detail: order.detail.trim(),
       location: { lng, lat } } }
+  if (order.greeting.trim()) payload.greetingCard = order.greeting
   if (JSON.stringify(payload) !== order.payload) {
     order.key = crypto.randomUUID()
     order.payload = JSON.stringify(payload)
@@ -123,6 +129,10 @@ async function checkout() {
   order.busy = true
   order.error = ''
   try {
+    if (payload.greetingCard && order.savedGreeting !== payload.greetingCard) {
+      await value(submitGreetingCard(props.token, { content: payload.greetingCard }, crypto.randomUUID()))
+      order.savedGreeting = payload.greetingCard
+    }
     const result = await value(createOrder(props.token, payload, order.key))
     receipt.value = `待支付订单 ${result.orderNo}，应付 ¥${result.payAmount}`
     active.value = null
@@ -174,12 +184,18 @@ async function checkout() {
           <button type="button" :disabled="active.busy" @click="active = null">关闭</button>
         </header>
         <p>{{ active.shop.warehouseName }} · 1 件</p>
+        <ul v-if="active.bundle.length" aria-label="礼盒明细">
+          <li v-for="(item, index) in active.bundle" :key="index">{{ item.name }} × {{ item.qty }}</li>
+        </ul>
         <p v-if="active.quote">商品 ¥{{ active.quote.amount }} · 运费 ¥{{ active.quote.deliveryFee }} · 应付 ¥{{ active.quote.payAmount }}</p>
         <p v-if="active.error" role="alert">{{ active.error }}</p>
         <label>收货人<input v-model="active.receiver" required maxlength="40"></label>
         <label>手机号<input v-model="active.phone" type="tel" required pattern="1[3-9][0-9]{9}"></label>
         <label>详细地址<input v-model="active.detail" required maxlength="200"></label>
-        <button :disabled="active.busy || !active.quote">提交待支付订单</button>
+        <label v-if="active.supportCard">手写贺卡（{{ [...active.greeting].length }}/20）
+          <textarea v-model="active.greeting" rows="2"></textarea>
+        </label>
+        <button :disabled="active.busy || !active.quote || [...active.greeting].length > 20">提交待支付订单</button>
       </form>
     </div>
   </section>

@@ -80,6 +80,6 @@ public class ProductController {
         if (content == null || content.isBlank() || content.codePointCount(0, content.length()) > 20) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "content must be 1-20 chars");
         }
-        return ApiResponse.ok(Map.of("saved", true, "length", content.codePointCount(0, content.length())));
+        return ApiResponse.ok(Map.of("saved", true, "length", content.codePointCount(0, content.length()), "cardId", data.saveCard(content)));
     }
 }
