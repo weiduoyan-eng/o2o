@@ -1,0 +1,27 @@
+server:
+  address: 127.0.0.1
+  port: 8080
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: o2o-mock-server
+  jackson:
+    default-property-inclusion: always
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+
+o2o:
+  jwt:
+    secret: o2o-platform-dev-secret-key-please-change-in-prod-2026
+    expire-seconds: 7200
+  mock:
+    auth-check: true
+    timeout-delay-ms: 0
+
+logging:
+  level:
+    com.o2o: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level [%X{traceId}] %logger{36} - %msg%n"

@@ -1,0 +1,297 @@
+"""Run actual services against disposable loopback MySQL and Redis. No existing DB is used."""
+from contextlib import ExitStack
+from pathlib import Path
+import os
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+import p3
+
+HOST = "127.0.0.1"
+p3.work = Path("target/p4")
+p3.work.mkdir(parents=True, exist_ok=True)
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind((HOST,0))
+        return sock.getsockname()[1]
+
+
+def stop(proc):
+    if proc.poll() is None:
+        proc.terminate()
+        proc.wait(timeout=15)
+
+
+def wait_ready(proc, check):
+    for _ in range(150):
+        if proc.poll() is not None:
+            raise RuntimeError("Server failed to start. See target/p4 logs.")
+        try:
+            if check():
+                return
+        except OSError:
+            pass
+        time.sleep(.2)
+    raise TimeoutError("Service startup")
+
+
+class Sandbox:
+    def __init__(self, stack):
+        self.folder = Path(stack.enter_context(tempfile.TemporaryDirectory())).resolve()
+        self.password = secrets.token_hex(24)
+        self.dbport = port()
+        self.rport = port()
+        while self.rport == self.dbport:
+            self.rport = port()
+        self.stack = stack
+
+    def mysql(self, sql, check=True):
+        args = ["mysql","--no-defaults","--protocol=TCP","--host="+HOST,"--port="+str(self.dbport),
+                "--connect-timeout=2","-uroot","--batch","--skip-column-names","--default-character-set=utf8mb4"]
+        result = subprocess.run(args, input=sql.encode(),capture_output=True,timeout=45,
+                                env=dict(os.environ,MYSQL_PWD=self.password))
+        if result.returncode:
+            if check:
+                raise RuntimeError(result.stderr.decode(errors="replace")[:800])
+            return None
+        return result.stdout.decode().strip()
+
+    def query(self, sql):
+        return self.mysql("USE o2o_platform;\n"+sql)
+
+    def start_mysql(self):
+        log = self.stack.enter_context((p3.work/"mysql.log").open("wb"))
+        datadir = self.folder/"data"
+        base = ["mysqld","--no-defaults","--datadir="+str(datadir),"--console"]
+        subprocess.run(base+["--initialize-insecure"],check=True,stdout=log,stderr=log,timeout=90)
+        init = self.folder/"init.sql"
+        init.write_text("ALTER USER 'root'@'localhost' IDENTIFIED BY '"+self.password+"';\n",encoding="ascii")
+        proc = subprocess.Popen(base+["--mysqlx=OFF","--bind-address="+HOST,"--port="+str(self.dbport),
+                               "--init-file="+str(init)],stdout=log,stderr=log)
+        self.stack.callback(stop,proc)
+        wait_ready(proc,lambda:self.mysql("SELECT 1",False)=="1")
+        assert Path(self.mysql("SELECT @@datadir")).resolve()==datadir
+        self.stack.callback(self.shutdown_mysql,proc)
+        self.mysql(Path("infra/sql/schema.sql").read_text(encoding="utf8"))
+        # Smoke-test legacy column conversion separately, keeping the full schema test independent.
+        self.mysql("""CREATE DATABASE p4_legacy;
+                   USE p4_legacy;
+                   CREATE TABLE t_user(id BIGINT PRIMARY KEY);
+                   CREATE TABLE t_referral(id BIGINT PRIMARY KEY);
+                   CREATE TABLE t_order(user_id BIGINT NOT NULL);
+                   INSERT INTO t_user VALUES(8001);
+                   INSERT INTO t_referral VALUES(9001);
+                   INSERT INTO t_order VALUES(8001);""")
+        upgrade = Path("infra/sql/upgrade-p4.sql").read_text(encoding="utf8")
+        self.mysql(upgrade.replace("USE o2o_platform;", "USE p4_legacy;"))
+        assert self.mysql("""USE p4_legacy;
+                    INSERT INTO t_user VALUES(NULL);
+                    INSERT INTO t_referral VALUES(NULL);
+                    INSERT INTO t_order VALUES('U-test');
+                    SELECT MAX(u.id),MAX(r.id),MIN(o.user_id),MAX(o.user_id) FROM t_user u
+                    CROSS JOIN t_referral r CROSS JOIN t_order o;""")=="8002\t9002\t8001\tU-test"
+        # Reuse development fixtures for the six orders referenced by the base delivery/log rows.
+        sql = Path("services/trade/src/main/resources/schema-trade.sql").read_text(encoding="utf8")
+        rows = re.findall(r"INSERT INTO (?:t_order|t_order_item|t_order_snapshot|t_payment|t_refund|t_settlement_ledger|t_profit_share) \(.*?;",sql,re.S)
+        schedule = Path("tests/trade-fixture.sql").read_text(encoding="utf8")
+        schedule = re.sub(r"DATEADD\(HOUR,-(\d+),CURRENT_TIMESTAMP\)",r"DATE_SUB(NOW(),INTERVAL \1 HOUR)",schedule)
+        self.query("\n".join(rows)+"\n"+schedule)
+        self.mysql("CREATE USER 'p4'@'127.0.0.1' IDENTIFIED BY '"+self.password+"';"
+                   "GRANT SELECT,INSERT,UPDATE,DELETE ON o2o_platform.* TO 'p4'@'127.0.0.1';")
+        print("MySQL",self.mysql("SELECT VERSION()"),"orders",self.query("SELECT count(*) FROM t_order"),flush=True)
+
+    def shutdown_mysql(self,proc):
+        if proc.poll() is None:
+            self.mysql("SHUTDOWN",False)
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                stop(proc)
+
+    def redis(self,*args):
+        with socket.create_connection((HOST,self.rport),timeout=2) as sock:
+            with sock.makefile("rb") as stream:
+                for parts in (("AUTH",self.password),args):
+                    sock.sendall(("*%d\r\n"%len(parts)+"".join("$%d\r\n%s\r\n"%(len(x),x) for x in parts)).encode())
+                    line=stream.readline().decode().strip()
+                    if line.startswith("-"): raise RuntimeError(line)
+                    if line.startswith("$"):
+                        return stream.read(int(line[1:])).decode()
+                return line[1:]
+
+    def start_redis(self):
+        binary = os.environ.get("REDIS_SERVER") or shutil.which("redis-server") or "../target/redis-tools/redis-server-5.0.14.1-windows-amd64.exe"
+        config = self.folder/"redis.conf"
+        config.write_text(f'bind {HOST}\nport {self.rport}\nrequirepass {self.password}\nsave ""\nappendonly no\n',encoding="ascii")
+        log = self.stack.enter_context((p3.work/"redis.log").open("ab"))
+        self.server = subprocess.Popen([str(Path(binary).resolve()),"redis.conf"],cwd=self.folder,stdout=log,stderr=log)
+        self.stack.callback(stop,self.server)
+        wait_ready(self.server,lambda:self.redis("PING")=="PONG")
+        print(self.redis("INFO","server").splitlines()[1],flush=True)
+
+    def settings(self):
+        return {"url":f"jdbc:mysql://{HOST}:{self.dbport}/o2o_platform?serverTimezone=Asia/Shanghai&characterEncoding=utf8",
+                "redis":self.rport,"env":dict(os.environ,SPRING_DATASOURCE_PASSWORD=self.password,
+                    O2O_IDEMPOTENCY_REDIS_PASSWORD=self.password)}
+
+
+def race(count, operation):
+    gate = Barrier(count, timeout=10)
+    def run(i):
+        gate.wait()
+        return operation("trade2" if i % 2 else "trade")
+    with ThreadPoolExecutor(count) as pool:
+        return list(pool.map(run, range(count)))
+
+
+def key():
+    return {"Idempotency-Key": str(uuid.uuid4())}
+
+
+def stock(product="1003"):
+    row = p3.expect(16,200,0,ids=dict(id="SPU-"+product),query=dict(warehouseId="1001"))
+    return row["available"], row["locked"]
+
+
+def verify_shared(db):
+    expect = p3.expect
+    loc = dict(lng=113.95,lat=22.54)
+    order = dict(warehouseId="1001",items=[dict(skuId="SKU-1003-01",qty=1)],
+                 address=dict(receiver="test",phone="13800000000",detail="test",location=loc))
+    def count():
+        return int(db.query("SELECT COUNT(*) FROM t_order"))
+
+    signed = p3.seed+"2"
+    assert db.query(f"SELECT COUNT(*)=3 AND SUM(l.amount)=MAX(o.pay_amount) FROM t_settlement_ledger l "
+                    f"JOIN t_order o ON l.order_no=o.order_no WHERE l.order_no='{signed}'")=="1"
+    task = p3.outputs[38]["taskId"]
+    for _ in range(50):
+        if db.query(f"SELECT status FROM t_export_task WHERE task_id='{task}'")=="SUCCESS":
+            break
+        time.sleep(.1)
+    else:
+        raise AssertionError("Export did not complete after commit")
+    before = count()
+    available, locked = stock()
+    headers = key()
+    results = race(12,lambda target:expect(20,200,0,target=target,headers=headers,body=order))
+    first = results[0]
+    assert all(row==first for row in results) and count()==before+1
+    assert stock()==(available-1,locked+1)
+    no = first["orderNo"]
+    assert db.query(f"SELECT o.referrer_id FROM t_order o JOIN t_user u ON u.id=o.user_id "
+                    f"JOIN t_referral r ON r.user_id=u.id AND r.referrer_id=o.referrer_id "
+                    f"WHERE o.order_no='{no}'")==expect(3,200,0,role="LOGIN")["referrerId"]
+    expect(20,409,40903,target="trade2",headers=headers,body=dict(order,greetingCard="different"))
+    assert first["amount"]=="19.90"
+    print("PASS ledger, attribution, 12 simultaneous writes, conflict",flush=True)
+
+    expect(48,200,0,ids=dict(id="SPU-1003"),body=dict(title="changed",price="25.00"))
+    preview = expect(19,200,0,target="trade2",body=dict(items=order["items"],**loc))
+    assert preview["amount"]=="25.00",preview
+    assert expect(22,200,0,ids=dict(orderNo=no),target="trade2")["amount"]=="19.90"
+    assert expect(24,200,0,ids=dict(orderNo=no),target="trade2")["released"]
+    assert stock()==(available,locked)
+    other = expect(20,200,0,target="trade2",role="CONSUMER",headers=headers,body=order)
+    assert other["orderNo"]!=first["orderNo"] and other["amount"]=="25.00"
+    expect(24,200,0,role="CONSUMER",ids=dict(orderNo=other["orderNo"]))
+    assert stock()==(available,locked)
+    retry = key()
+    expect(45,200,0,ids=dict(id="1001"),body=dict(status="OFFLINE"))
+    for target in ("trade","trade2"):
+        expect(20,404,40401,target=target,body=order,headers=retry)
+    expect(45,200,0,ids=dict(id="1001"),body=dict(status="ONLINE"))
+    purchase = expect(20,200,0,body=order,headers=retry)
+    assert purchase["amount"]==preview["amount"] and purchase["payAmount"]==preview["payAmount"]
+    no = purchase["orderNo"]
+    payment = expect(23,200,0,target="trade2",ids=dict(orderNo=no))
+    event = dict(orderNo=no,payNo=payment["payNo"],amount=purchase["payAmount"],result="SUCCESS")
+    assert expect(28,200,0,body=event)==expect(28,200,0,body=event,target="trade2")
+    assert stock()==(available-1,locked)
+    assert db.query(f"SELECT status FROM t_inventory_reservation WHERE order_no='{no}'")=="CONFIRMED"
+    assert db.query(f"SELECT COUNT(*) FROM t_delivery WHERE order_no='{no}'")=="1"
+    print("PASS price snapshot, cancellation, warehouse, payment and delivery",flush=True)
+
+    initial = stock("1006")
+    assert initial[0]>0
+    limited = dict(order,items=[dict(skuId="SKU-1006-01",qty=initial[0])])
+    attempts = race(2,lambda target:p3.request(20,target=target,body=limited))
+    assert sorted((s,r["code"]) for s,r in attempts)==[(200,0),(409,40902)],attempts
+    assert stock("1006")== (0,sum(initial))
+    # Failure reserving the second SKU must roll back the first.
+    expect(20,409,40902,body=dict(order,items=order["items"]+limited["items"]))
+    assert stock()==(available-1,locked)
+    winner = next(r["data"]["orderNo"] for s,r in attempts if s==200)
+    expect(24,200,0,target="trade2",ids=dict(orderNo=winner))
+    assert stock("1006")==initial
+    batch = race(10,lambda target:expect(20,200,0,target=target,body=order))
+    assert len({r["orderNo"] for r in batch})==10 and stock()==(available-11,locked+10)
+    print("PASS competing inventory and distinct concurrent orders",flush=True)
+
+    # Advance only a disposable fence receipt past its expiry, leaving the Redis marker alive.
+    fence = dict(warehouseId="1002",district="expiry",polygon=[[113.90,22.51],[113.94,22.51],[113.94,22.55],[113.90,22.51]])
+    fk = key()
+    old = expect(10,200,0,body=fence,headers=fk)
+    assert expect(10,200,0,body=dict(reversed(list(fence.items()))),headers=fk)==old
+    where = f"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.id'))='{old['id']}'"
+    assert db.query(f"UPDATE t_api_receipt SET expires_at=NOW()-INTERVAL 1 SECOND WHERE {where}; SELECT ROW_COUNT()")=="1"
+    assert expect(10,200,0,body=fence,headers=fk)["id"]!=old["id"]
+    receipts = int(db.query("SELECT COUNT(*) FROM t_api_receipt"))
+    assert receipts==int(db.redis("DBSIZE"))>0
+    assert 86000<int(db.redis("TTL",db.redis("RANDOMKEY")))<=86400
+    assert db.query("SELECT COUNT(*) FROM t_api_receipt WHERE payload IS NULL OR "
+                    "TIMESTAMPDIFF(SECOND,NOW(),expires_at) NOT BETWEEN 86000 AND 86400")=="0"
+    before = count()
+    stop(db.server)
+    expect(20,503,50002,target="trade2",body=order)
+    assert count()==before
+    db.start_redis()
+    assert db.redis("DBSIZE")=="0"
+    assert expect(20,200,0,body=order,headers=retry,target="trade2")==purchase
+    expect(20,409,40903,body=dict(order,greetingCard="changed"),headers=retry,target="trade")
+    assert count()==before and stock()==(available-11,locked+10)
+    print("PASS Redis outage and cold restart replay",receipts,"receipts",flush=True)
+
+
+def matrix():
+    lines = ["# P4 MySQL + Redis", "",
+             f"{len(p3.requests)} HTTP requests across 5 JVMs. Expected negative responses are included.", "",
+             "| # | Service | Operation | 200 | 4xx | 503 | Result |",
+             "|---|---|---|---:|---:|---:|---|"]
+    for i, ((method,path),_) in enumerate(p3.routes,1):
+        status = [code for _,index,code in p3.requests if index==i]
+        names = sorted({name for name,index,_ in p3.requests if index==i})
+        assert 200 in status and all(code in (200,503) or 400<=code<500 for code in status)
+        lines.append(f"|{i}|{', '.join(names)}|`{method} {path}`|{status.count(200)}|"
+                     f"{sum(400<=code<500 for code in status)}|{status.count(503)}|PASS|")
+    Path("docs/p4-matrix.md").write_text("\n".join(lines)+"\n",encoding="utf8")
+
+
+def main():
+    if not __debug__: raise RuntimeError("Do not disable assertions")
+    with ExitStack() as stack:
+        db=Sandbox(stack)
+        db.start_mysql()
+        db.start_redis()
+        p3.secret=secrets.token_hex(40)
+        p3.launch(stack,db.settings())
+        p3.run(shared=True)
+        p3.negative()
+        print("Shared MySQL",len(p3.outputs),"operations",len(p3.requests),"requests",flush=True)
+        assert len(p3.outputs)==56 and not p3.errors,p3.errors
+        verify_shared(db)
+        matrix()
+        print("PASS",len(p3.requests),"HTTP requests")
+
+
+if __name__=="__main__":
+    main()

@@ -1,0 +1,38 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: o2o-trade
+  datasource:
+    url: jdbc:h2:mem:o2o_trade;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-trade.sql
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+
+# 配置中心下沉的超时自动加价阈值（服务端校验单次与累计上限）
+o2o:
+  delivery:
+    tip:
+      min-amount: 0.01
+      max-amount: 5.00
+      max-total: 20.00
+    escalation:
+      tip-amount: 2.00
+      voice-call-enabled: true
+  settlement:
+    export:
+      delay-ms: 400
+
+logging:
+  level:
+    com.o2o: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId}] %logger{36} - %msg%n"

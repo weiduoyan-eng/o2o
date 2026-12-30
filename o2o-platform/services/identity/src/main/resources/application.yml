@@ -1,0 +1,39 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: o2o-identity
+  datasource:
+    url: jdbc:h2:mem:o2o_identity;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema-h2.sql
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: GMT+8
+
+o2o:
+  jwt:
+    secret: o2o-platform-dev-secret-key-please-change-in-prod-2026
+    expire-seconds: 604800
+  mock:
+    enabled: true
+  wx:
+    mock: true
+    app-id: mock-app-id
+    app-secret: mock-app-secret
+  poster:
+    dir: ./data/posters
+    base-url: http://localhost:8081/posters
+    expire-seconds: 86400
+
+logging:
+  level:
+    com.o2o: INFO
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%X{traceId}] %logger{36} - %msg%n"

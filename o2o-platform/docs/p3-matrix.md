@@ -1,0 +1,62 @@
+# P3 双端逐项对照
+
+两端均通过该操作的 OpenAPI 成功响应校验。差集按样例中实际出现的字段路径统计，数组按元素字段并集计算。空列表不提供元素证据。编号、时间及跨样本统计值不作相等断言。
+
+|序号|真实服务|方法与路径|真实请求数|Mock 请求数|契约校验|字段路径|
+|---|---|---|---:|---:|---|---|
+|1|identity|`POST /api/v1/auth/wx-login`|4|4|通过|一致|
+|2|identity|`POST /api/v1/auth/refresh`|5|5|通过|一致|
+|3|identity|`GET /api/v1/users/me`|3|3|通过|一致|
+|4|identity|`POST /api/v1/referral/bind`|6|6|通过|一致|
+|5|identity|`POST /api/v1/referral/poster`|5|5|通过|一致|
+|6|geo|`GET /api/v1/geo/reverse`|2|2|通过|一致|
+|7|geo|`GET /api/v1/warehouses/route`|2|2|通过|一致|
+|8|geo|`GET /api/v1/warehouses/nearby`|2|2|通过|一致|
+|9|geo|`GET /api/v1/fences`|3|3|通过|一致|
+|10|geo|`POST /api/v1/fences`|8|8|通过|一致|
+|11|geo|`PUT /api/v1/fences/{id}`|6|6|通过|一致|
+|12|geo|`DELETE /api/v1/fences/{id}`|3|3|通过|一致|
+|13|catalog|`GET /api/v1/banners`|1|1|通过|一致|
+|14|catalog|`GET /api/v1/products`|1|1|通过|一致|
+|15|catalog|`GET /api/v1/products/{id}`|1|1|通过|一致|
+|16|catalog|`GET /api/v1/products/{id}/stock`|2|2|通过|一致|
+|17|catalog|`POST /api/v1/cart/topup-suggest`|5|5|通过|一致|
+|18|catalog|`POST /api/v1/greeting-cards`|5|5|通过|一致|
+|19|trade|`POST /api/v1/orders/precheck`|5|5|通过|一致|
+|20|trade|`POST /api/v1/orders`|22|19|通过|一致|
+|21|trade|`GET /api/v1/orders`|2|2|通过|一致|
+|22|trade|`GET /api/v1/orders/{orderNo}`|9|9|通过|一致|
+|23|trade|`POST /api/v1/orders/{orderNo}/pay`|5|6|通过|一致|
+|24|trade|`POST /api/v1/orders/{orderNo}/cancel`|5|4|通过|一致|
+|25|trade|`POST /api/v1/orders/{orderNo}/refund`|5|5|通过|一致|
+|26|trade|`POST /api/v1/orders/{orderNo}/confirm-receipt`|5|5|通过|一致|
+|27|trade|`GET /api/v1/orders/{orderNo}/status-log`|3|3|通过|一致|
+|28|trade|`POST /api/v1/callbacks/payment`|11|13|通过|一致|
+|29|trade|`POST /api/v1/callbacks/refund`|11|11|通过|一致|
+|30|trade|`POST /api/v1/deliveries`|8|9|通过|一致|
+|31|trade|`GET /api/v1/deliveries/{deliveryNo}/track`|2|2|通过|一致|
+|32|trade|`POST /api/v1/deliveries/{deliveryNo}/tip`|6|6|通过|一致|
+|33|trade|`POST /api/v1/deliveries/{deliveryNo}/escalate`|7|7|通过|一致|
+|34|trade|`POST /api/v1/callbacks/delivery`|15|18|通过|一致|
+|35|trade|`GET /api/v1/settlements/ledger`|3|3|通过|一致|
+|36|trade|`GET /api/v1/settlements/summary`|3|3|通过|一致|
+|37|trade|`GET /api/v1/settlements/statements`|3|3|通过|一致|
+|38|trade|`POST /api/v1/settlements/statements/export`|7|7|通过|一致|
+|39|trade|`POST /api/v2/profit-share/execute`|7|6|通过|一致|
+|40|trade|`POST /api/v2/profit-share/rollback`|7|7|通过|一致|
+|41|trade|`POST /api/v2/callbacks/profit-share`|9|9|通过|一致|
+|42|geo|`GET /api/v1/admin/warehouses`|3|3|通过|一致|
+|43|geo|`POST /api/v1/admin/warehouses`|9|9|通过|一致|
+|44|geo|`PUT /api/v1/admin/warehouses/{id}/audit`|4|4|通过|一致|
+|45|geo|`PUT /api/v1/admin/warehouses/{id}/status`|4|4|通过|一致|
+|46|catalog|`GET /api/v1/admin/products`|3|3|通过|一致|
+|47|catalog|`POST /api/v1/admin/products`|10|10|通过|一致|
+|48|catalog|`PUT /api/v1/admin/products/{id}`|5|5|通过|一致|
+|49|trade|`GET /api/v1/admin/orders`|3|3|通过|一致|
+|50|trade|`POST /api/v1/admin/orders/{orderNo}/intervene`|7|7|通过|一致|
+|51|trade|`GET /api/v1/admin/dashboard/overview`|3|3|通过|一致|
+|52|trade|`GET /api/v1/admin/reports/fulfillment`|3|3|通过|一致|
+|53|trade|`GET /api/v1/admin/audit-logs`|3|3|通过|一致|
+|54|trade|`POST /api/v1/voice-calls`|8|8|通过|一致|
+|55|trade|`GET /api/v1/voice-calls/{id}`|3|3|通过|一致|
+|56|trade|`POST /api/v1/notifications`|7|7|通过|一致|

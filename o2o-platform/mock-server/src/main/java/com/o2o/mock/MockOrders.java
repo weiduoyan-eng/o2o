@@ -1,0 +1,233 @@
+package com.o2o.mock;
+
+import com.o2o.common.*;
+import org.springframework.stereotype.Component;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+@Component
+public class MockOrders {
+    private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private final MockData data;
+    private final Map<String, Map<String,Object>> orders = new LinkedHashMap<>();
+    private final Map<String,String> owners = new HashMap<>();
+    private final Map<String,String> payments = new HashMap<>();
+
+    private final Map<String,List<Map<String,Object>>> logs = new HashMap<>();
+    private final Map<String,String> refundIds = new HashMap<>();
+    private final Map<String,String> refundAmounts = new HashMap<>();
+
+    private static String now() {
+        return LocalDateTime.now(ZoneId.of("Asia/Shanghai")).format(FORMAT);
+    }
+
+    private void change(Map<String,Object> row, String status) {
+        var entry = new LinkedHashMap<String,Object>();
+        entry.put("fromStatus",row.put("status", status));
+        entry.put("toStatus",status);
+        entry.put("operator","MOCK");
+        entry.put("remark",status);
+        entry.put("createdAt",now());
+        logs.computeIfAbsent(row.get("orderNo").toString(), id -> new ArrayList<>()).add(entry);
+    }
+
+    private void register(String id, Map<String,Object> row) {
+        row.put("createdAt",now());
+        row.remove("status");
+        change(row,"PENDING_PAY");
+        orders.put(id,row);
+    }
+
+    public synchronized Map<String,Object> history(String id) {
+        find(id);
+        var records = List.copyOf(logs.get(id));
+        return Map.of("total",records.size(),"list",records);
+    }
+
+    public MockOrders(MockData data) {
+        this.data = data;
+        register(MockData.DEMO_ORDER_NO, data.orderDetail());
+        payments.put(MockData.DEMO_ORDER_NO, "P202612221000000001");
+    }
+
+    public synchronized Map<String,Object> create(Map<String,Object> input) {
+        String id = "O" + UUID.randomUUID().toString().replace("-", "");
+        var row = data.orderData();
+        data.price(row,input.get("items"));
+        row.put("orderNo", id);
+        row.put("snapshotId","SNAP-" + id);
+        for (String key : List.of("warehouseId","address","items","greetingCard"))
+            if (input.containsKey(key)) row.put(key, input.get(key));
+        owners.put(id, UserContext.userId());
+        register(id, row);
+        return summary(row);
+    }
+
+    private Map<String,Object> summary(Map<String,Object> row) {
+        Map<String,Object> result = new LinkedHashMap<>();
+        for (String key : List.of("orderNo","status","amount","deliveryFee","discount","payAmount",
+                "payExpireAt","snapshotId","splitRatio")) result.put(key,row.get(key));
+        return result;
+    }
+
+    public synchronized String refundAmount(String id) {
+        return refundAmounts.get(id);
+    }
+
+    private boolean visible(String id) {
+        return !owners.containsKey(id) || Objects.equals(owners.get(id), UserContext.userId());
+    }
+
+    private Map<String,Object> find(String id) {
+        var row = orders.get(id);
+        if (row == null) throw new BizException(ErrorCode.NOT_FOUND, "Unknown order");
+        if ("PENDING_PAY".equals(row.get("status")) && LocalDateTime.now(ZoneId.of("Asia/Shanghai"))
+                .isAfter(LocalDateTime.parse(row.get("payExpireAt").toString(), FORMAT))) change(row,"CANCELLED");
+        return row;
+    }
+
+    public synchronized Map<String,Object> detail(String id) {
+        if (!visible(id)) throw new BizException(ErrorCode.NOT_FOUND, "Unknown order");
+        var detail = new LinkedHashMap<>(find(id));
+        detail.put("statusText",switch (detail.get("status").toString()) {
+            case "PENDING_PAY" -> "待支付";
+            case "WAIT_ACCEPT" -> "待接单";
+            case "PICKING" -> "拣货中";
+            case "WAIT_PICKUP" -> "待取货";
+            case "DELIVERING" -> "配送中";
+            case "COMPLETED" -> "已完成";
+            case "CANCELLED" -> "已取消";
+            case "REFUNDING" -> "退款中";
+            default -> "已退款";
+        });
+        detail.putIfAbsent("deliveryNo", null);
+        detail.putIfAbsent("etaMinutes", null);
+        detail.putIfAbsent("greetingCard", null);
+        detail.putIfAbsent("cancelReason", null);
+        var items = new ArrayList<Map<String,Object>>();
+        for (Object raw : (List<?>) detail.get("items")) {
+            var item = (Map<?,?>) raw;
+            var sku = item.get("skuId").toString();
+            var example = data.productDetail(sku.replace("SKU-","SPU-").replaceFirst("-[0-9]+$",""));
+            var qty = (Integer) item.get("qty");
+            var amount = new java.math.BigDecimal(example.get("price").toString()).multiply(java.math.BigDecimal.valueOf(qty));
+            items.add(Map.of("skuId",sku,"qty",qty,"title",example.get("title"),"spuId",example.get("spuId"),
+                    "price",example.get("price"),"amount",amount.toPlainString()));
+        }
+        detail.put("items",items);
+        return detail;
+    }
+
+    public synchronized Map<String,Object> list(int page, int size, String status) {
+        var rows = orders.keySet().stream().filter(this::visible).map(this::find).map(this::summary)
+                .filter(row -> status == null || status.equals(row.get("status"))).toList();
+        return Map.of("total", rows.size(), "list", rows.stream().skip((page-1L)*size).limit(size).toList());
+    }
+
+    public synchronized Map<String,Object> pay(String id) {
+        if (!"PENDING_PAY".equals(detail(id).get("status")))
+            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "Order not payable");
+        var result = data.payData();
+        result.put("payNo", payments.computeIfAbsent(id, k -> "P" + UUID.randomUUID()));
+        return result;
+    }
+
+    public synchronized void payment(String id, String payNo, String amount, boolean success) {
+        var row = find(id);
+        if (!payNo.equals(payments.get(id)) || !amount.equals(row.get("payAmount")))
+            throw new BizException(ErrorCode.INVALID_PARAMETER, "Payment or amount mismatch");
+        if (!"PENDING_PAY".equals(row.get("status")))
+            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "Order not payable");
+        if (success) change(row,"WAIT_ACCEPT");
+    }
+
+    public synchronized void transition(String id, String target, String... allowed) {
+        var row = detail(id);
+        if (!Arrays.asList(allowed).contains(row.get("status")))
+            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "Invalid order transition");
+        change(orders.get(id),target);
+    }
+
+    private final Map<String,String> deliveries = new HashMap<>();
+
+    public synchronized Map<String,Object> delivery(String order) {
+        if (!"WAIT_ACCEPT".equals(find(order).get("status")))
+            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "Order not ready for delivery");
+        var result = data.delivery();
+        String id = MockData.DEMO_ORDER_NO.equals(order) ? MockData.DEMO_DELIVERY_NO : "D" + UUID.randomUUID();
+        result.put("deliveryNo",id);
+        deliveries.put(id,order);
+        find(order).put("deliveryNo",id);
+        find(order).put("etaMinutes",result.get("etaMinutes"));
+        return result;
+    }
+
+    public synchronized Map<String,Object> track(String id) {
+        var track = data.trackData();
+        track.put("deliveryNo",id);
+        if (deliveries.containsKey(id)) {
+            String state = detail(deliveries.get(id)).get("status").toString();
+            track.put("status",switch (state) {
+                case "PICKING" -> "ACCEPTED";
+                case "WAIT_PICKUP" -> "PICKED";
+                case "COMPLETED" -> "SIGNED";
+                default -> state;
+            });
+            if ("WAIT_ACCEPT".equals(state)) {
+                var rider = new LinkedHashMap<String,Object>();
+                rider.put("name",null);
+                rider.put("phoneMasked",null);
+                track.put("rider",rider);
+                track.put("track",List.of());
+            }
+        }
+        return track;
+    }
+
+    public synchronized void deliver(String id, String status) {
+        if (!deliveries.containsKey(id)) throw new BizException(ErrorCode.NOT_FOUND, "Unknown delivery");
+        var row = find(deliveries.get(id));
+        String expected = switch (status) {
+            case "ACCEPTED" -> "WAIT_ACCEPT";
+            case "PICKED" -> "PICKING";
+            case "DELIVERING" -> "WAIT_PICKUP";
+            case "SIGNED" -> "DELIVERING";
+            default -> "";
+        };
+        if ("CANCELLED".equals(status)) {
+            deliveries.remove(id);
+            return;
+        }
+        if (!expected.equals(row.get("status")))
+            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "Invalid delivery transition");
+        change(row, switch (status) {
+            case "ACCEPTED" -> "PICKING";
+            case "PICKED" -> "WAIT_PICKUP";
+            case "DELIVERING" -> "DELIVERING";
+            default -> "COMPLETED";
+        });
+    }
+
+    public synchronized String requestRefund(String id, Object amount) {
+        String value = amount == null ? detail(id).get("payAmount").toString() : amount.toString();
+        if (!value.matches("[0-9]{1,8}[.][0-9]{2}") || new java.math.BigDecimal(value).signum() <= 0 ||
+                new java.math.BigDecimal(value).compareTo(new java.math.BigDecimal(detail(id).get("payAmount").toString())) > 0)
+            throw new BizException(ErrorCode.INVALID_PARAMETER, "Invalid refund amount");
+        transition(id,"REFUNDING","WAIT_ACCEPT","COMPLETED");
+        String number = MockData.DEMO_ORDER_NO.equals(id) ? "R20261222001" : "R" + UUID.randomUUID();
+        refundIds.put(id,number);
+        refundAmounts.put(id,value);
+        return number;
+    }
+
+    public synchronized String refund(String id, String number, String amount, boolean success) {
+        if (!number.equals(refundIds.get(id)) || !amount.equals(refundAmounts.get(id)))
+            throw new BizException(ErrorCode.INVALID_PARAMETER, "Refund or amount mismatch");
+        var row = find(id);
+        if (!"REFUNDING".equals(row.get("status")))
+            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "No refund pending");
+        if (success) change(row,"REFUNDED");
+        return row.get("status").toString();
+    }
+}

@@ -1,0 +1,301 @@
+package com.o2o.mock;
+
+import org.springframework.stereotype.Component;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Mock 样例数据，与 infra/sql/schema.sql 初始化数据及 openapi.yaml schema 对齐
+ */
+@Component
+public class MockData {
+    private final com.o2o.common.ApiContract contract;
+    private final com.fasterxml.jackson.databind.ObjectMapper mapper;
+
+    public MockData(com.o2o.common.ApiContract contract, com.fasterxml.jackson.databind.ObjectMapper mapper) {
+        this.contract = contract;
+        this.mapper = mapper;
+    }
+
+    /** Fresh copies for static demonstration data. Never mutate the shared contract. */
+    public Map<String,Object> example(String operation, Object... overrides) {
+        Map<String,Object> result = mapper.convertValue(contract.example(operation),
+                new com.fasterxml.jackson.core.type.TypeReference<Map<String,Object>>() {});
+        result.putAll(map(overrides));
+        return result;
+    }
+
+    public Map<String,Object> writeExample(String operation, Map<String,Object> input, Object... overrides) {
+        var result = example(operation);
+        for (var entry : input.entrySet()) {
+            if (result.containsKey(entry.getKey())) result.put(entry.getKey(),entry.getValue());
+        }
+        result.putAll(map(overrides));
+        return result;
+    }
+
+
+    public static final String DEMO_ORDER_NO = "O202612221000000001";
+    public static final String DEMO_DELIVERY_NO = "D202612221000000001";
+    public static final String DEMO_USER_ID = "U10001";
+    public static final String NOW = "2026-12-22 10:00:00";
+
+    private static Map<String, Object> map(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) {
+            m.put((String) kv[i], kv[i + 1]);
+        }
+        return m;
+    }
+
+    // ---------------- 鉴权与归因 ----------------
+
+    public Map<String, Object> loginData() {
+        return map(
+                "token", "mock-jwt-token-use-X-Mock-Token-header-or-call-wx-login",
+                "expiresIn", 7200,
+                "userId", DEMO_USER_ID,
+                "isNewUser", false
+        );
+    }
+
+    public Map<String, Object> userProfile() {
+        return map(
+                "userId", DEMO_USER_ID,
+                "nickname", "演示用户",
+                "openidMasked", "oXxxx***Masked",
+                "referrerId", null,
+                "bindTime", null
+        );
+    }
+
+    public Map<String, Object> referralBind() {
+        return map(
+                "bound", true,
+                "referrerId", "REF-SOUTH-001",
+                "bindTime", "2026-12-20 10:00:00",
+                "firstBind", true
+        );
+    }
+
+    public Map<String, Object> poster() {
+        return map(
+                "posterUrl", "https://cdn.example.com/poster/REF-SOUTH-001.png",
+                "qrScene", "REF-SOUTH-001",
+                "expireIn", 1800
+        );
+    }
+
+    // ---------------- 位置与选仓 ----------------
+
+
+    public Map<String, Object> routeData() {
+        return map(
+                "warehouseId", "1001",
+                "warehouseName", "南山科技园前置仓",
+                "distanceKm", 1.2,
+                "etaMinutes", 30,
+                "etaText", "下单立即30分钟送达",
+                "supportedSkus", List.of("SKU-1001-01", "SKU-1002-01", "SKU-1003-01"),
+                "deliveryFee", "0.00",
+                "freeDeliveryThreshold", "29.00"
+        );
+    }
+
+
+    public Map<String, Object> fences() {
+        return map(
+                "total", 3,
+                "list", List.of(fence("2001", "1001", "南山区"),
+                        fence("2002", "1002", "福田区"),
+                        fence("2003", "1003", "罗湖区"))
+        );
+    }
+
+    private Map<String, Object> fence(String id, String warehouseId, String district) {
+        return map(
+                "id", id,
+                "warehouseId", warehouseId,
+                "district", district,
+                "polygon", List.of(
+                        List.of(113.93, 22.55), List.of(113.97, 22.55),
+                        List.of(113.97, 22.52), List.of(113.93, 22.52)
+                ),
+                "enabled", true,
+                "version", 1
+        );
+    }
+
+    // ---------------- 商品与营销 ----------------
+
+    public List<Map<String, Object>> banners() {
+        return List.of(
+                map("id", "6001", "title", "30分钟极速达 · 首单立减10元",
+                        "imageUrl", "https://cdn.example.com/banner/top-1.jpg", "link", "/pages/index/index"),
+                map("id", "6002", "title", "水果礼盒买一送一",
+                        "imageUrl", "https://cdn.example.com/banner/top-2.jpg", "link", "/pages/product/detail?id=SPU-1001")
+        );
+    }
+
+    public Map<String, Object> products() {
+        var list = catalog();
+        return map("total", list.size(), "list", list);
+    }
+
+    private List<Map<String,Object>> catalog() {
+        return List.of(
+                product("SPU-1001", "夏日清凉水果礼盒", "29.90", "39.90", "A-01", true, "AVAILABLE"),
+                product("SPU-1002", "现磨精品咖啡套装", "68.00", "88.00", "A-02", true, "AVAILABLE"),
+                product("SPU-1003", "有机蔬菜净菜包", "19.90", "25.90", "B-01", false, "AVAILABLE"),
+                product("SPU-1004", "网红草莓慕斯蛋糕", "128.00", "168.00", "C-01", false, "LOW"),
+                product("SPU-1005", "进口零食大礼包", "88.00", "108.00", "C-02", true, "AVAILABLE"),
+                product("SPU-1006", "鲜花速递 · 浪漫玫瑰", "218.00", "268.00", "D-01", false, "AVAILABLE")
+        );
+    }
+
+    private Map<String, Object> product(String spuId, String title, String price, String originalPrice,
+                                        String shelfCode, boolean bundle, String stockStatus) {
+        return map(
+                "spuId", spuId,
+                "title", title,
+                "price", price,
+                "originalPrice", originalPrice,
+                "coverUrl", "https://cdn.example.com/products/" + spuId + ".jpg",
+                "shelfCode", shelfCode,
+                "isBundle", bundle,
+                "stockStatus", stockStatus
+        );
+    }
+
+    public Map<String, Object> productDetail(String id) {
+        var detail = catalog().stream().filter(item -> id.equals(item.get("spuId"))).findFirst()
+                .orElseGet(() -> product(id, "夏日清凉水果礼盒", "29.90", "39.90", "A-01", true, "AVAILABLE"));
+        detail.put("bundleItems", List.of(
+                map("name", "麒麟西瓜", "qty", 1, "imageUrl", "https://cdn.example.com/p/watermelon.jpg"),
+                map("name", "阳光玫瑰葡萄", "qty", 1, "imageUrl", "https://cdn.example.com/p/grape.jpg")
+        ));
+        detail.put("supportGreetingCard", true);
+        detail.put("greetingCardLimit", 20);
+        return detail;
+    }
+
+    public Map<String, Object> stock() {
+        return map("warehouseId", "1001", "skuId", "SKU-1001-01", "available", 50, "locked", 0);
+    }
+
+    public Map<String,Object> cart(Object items) {
+        java.math.BigDecimal amount = new java.math.BigDecimal("0.00");
+        var used = new java.util.HashSet<String>();
+        for (Object raw : (List<?>)items) {
+            var item = (Map<?,?>)raw;
+            String sku = item.get("skuId").toString();
+            String spu = sku.replace("SKU-","SPU-").replaceFirst("-[0-9]+$","");
+            var product = catalog().stream().filter(row -> spu.equals(row.get("spuId"))).findFirst()
+                    .orElseThrow(() -> new com.o2o.common.BizException(com.o2o.common.ErrorCode.INVALID_PARAMETER,"Unknown SKU"));
+            used.add(spu);
+            var unit = new java.math.BigDecimal(product.get("price").toString());
+            amount = amount.add(unit.multiply(new java.math.BigDecimal(item.get("qty").toString())));
+        }
+        var threshold = new java.math.BigDecimal("29.00");
+        boolean free = amount.compareTo(threshold) >= 0;
+        return map("currentAmount",amount.toPlainString(),"threshold","29.00",
+                "gapAmount",free ? "0.00" : threshold.subtract(amount).toPlainString(),
+                "freeDelivery",free,"suggestions",free ? List.of() : catalog().stream()
+                        .filter(p -> !used.contains(p.get("spuId"))).limit(3).toList());
+    }
+
+    public void price(Map<String,Object> row, Object items) {
+        var cart = cart(items);
+        var fee = Boolean.TRUE.equals(cart.get("freeDelivery")) ? "0.00" : "5.00";
+        var amount = cart.get("currentAmount").toString();
+        row.put("amount",amount);
+        row.put("deliveryFee",fee);
+        row.put("payAmount",new java.math.BigDecimal(amount).add(new java.math.BigDecimal(fee)).toPlainString());
+    }
+
+    // ---------------- 交易核心 ----------------
+
+    public Map<String, Object> precheck() {
+        return map(
+                "pass", true,
+                "warehouseId", "1001",
+                "warehouseName", "南山科技园前置仓",
+                "etaText", "下单立即30分钟送达",
+                "deliveryFee", "0.00",
+                "discount", "0.00",
+                "payAmount", "29.90",
+                "amount", "29.90"
+        );
+    }
+
+    public Map<String, Object> orderData() {
+        return map(
+                "orderNo", DEMO_ORDER_NO,
+                "status", "PENDING_PAY",
+                "amount", "29.90",
+                "deliveryFee", "0.00",
+                "discount", "0.00",
+                "payAmount", "29.90",
+                "payExpireAt", java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai")).plusMinutes(10).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
+                "snapshotId", "SNAP-20261222001",
+                "splitRatio", map("warehouse", 0.2, "market", 0.05, "hq", 0.75)
+        );
+    }
+
+
+    public Map<String, Object> orderDetail() {
+        Map<String, Object> detail = new LinkedHashMap<>(orderData());
+        detail.put("warehouseId", "1001");
+        detail.put("address", map("receiver", "张先生", "phone", "138****8888",
+                "detail", "深圳市南山区科技园南区 A1 栋 1001"));
+        detail.put("items", List.of(map("skuId", "SKU-1001-01", "title", "夏日清凉水果礼盒",
+                "qty", 1, "unitPrice", "29.90")));
+        detail.put("createdAt", NOW);
+        return detail;
+    }
+
+    public Map<String, Object> payData() {
+        return map(
+                "payNo", "P202612221000000001",
+                "paymentParams", map(
+                        "appId", "wx-app-mock-0001",
+                        "timeStamp", "1766373600",
+                        "nonceStr", "mockNonceStr1234",
+                        "package", "prepay_id=mock_prepay_20261222",
+                        "signType", "RSA",
+                        "paySign", "mockPaySignPlaceholder"
+                )
+        );
+    }
+
+    // ---------------- 履约配送 ----------------
+
+    public Map<String, Object> delivery() {
+        return map(
+                "deliveryNo", DEMO_DELIVERY_NO,
+                "provider", "MOCK_RUNNER", "attempts", 1, "switched", false,
+                "status", "WAIT_ACCEPT",
+                "etaMinutes", 30,
+                "fee", "5.00"
+        );
+    }
+
+    public Map<String, Object> trackData() {
+        return map(
+                "deliveryNo", DEMO_DELIVERY_NO,
+                "status", "DELIVERING",
+                "rider", map("name", "李骑手", "phoneMasked", "138****5678"),
+                "currentLocation", map("lng", 113.956, "lat", 22.543),
+                "remainMinutes", 12,
+                "etaAt", "2026-12-22 10:30:00",
+                "track", List.of(
+                        map("lng", 113.950, "lat", 22.540, "at", "2026-12-22 10:05:00"),
+                        map("lng", 113.953, "lat", 22.541, "at", "2026-12-22 10:10:00"),
+                        map("lng", 113.956, "lat", 22.543, "at", "2026-12-22 10:15:00")
+                )
+        );
+    }
+
+}

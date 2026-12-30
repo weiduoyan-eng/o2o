@@ -1,0 +1,25 @@
+# Maven / Java build output
+target/
+*.class
+*.jar
+
+# Node / Vite build output
+node_modules/
+dist/
+.vite/
+
+# Generated runtime artifacts
+o2o-platform/data/
+
+# IDE personal state
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/shelf/
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Python test bytecode
+__pycache__/

@@ -1,0 +1,6864 @@
+openapi: 3.0.3
+info:
+  title: 同城闪送 O2O 系统开放接口
+  version: 1.2.0
+  description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。详见配套 HTML。
+  contact:
+    name: 乙方技术总包
+servers:
+- url: http://127.0.0.1:8080
+  description: 本机 Mock
+- url: https://api.example.com
+  description: 生产环境
+- url: https://api-test.example.com
+  description: 测试环境
+- url: https://mock.example.com
+  description: Mock 环境
+tags:
+- name: 鉴权与归因
+  description: 微信登录、用户档案、referrer_id 静默归因、分享海报
+- name: 位置与选仓
+  description: LBS 定位、电子围栏、动态选仓与 ETA
+- name: 商品与营销
+  description: Banner、商品瀑布流、套装详情、凑单、贺卡
+- name: 交易核心
+  description: 下单、库存预占、订单快照、状态机、取消退款
+- name: 支付回调
+  description: 三方支付 / 退款结果通知
+- name: 履约配送
+  description: 跑腿配送单、轨迹、超时治理、配送回调
+- name: 清分与分账
+  description: MVP 记账对账、V2 电商收付通自动分账与回退
+- name: 后台管理
+  description: 仓库审核、围栏配置、商品维护、订单干预、报表看板
+- name: 消息通知
+  description: 语音外呼与站内消息
+security:
+- bearerAuth: []
+paths:
+  /api/v1/auth/wx-login:
+    post:
+      tags:
+      - 鉴权与归因
+      summary: 微信登录
+      description: code 换取 openid/unionid，首次登录建档，可携带 referrer_id 静默绑定。
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              properties:
+                code:
+                  type: string
+                  description: 微信 wx.login 凭证
+                referrerId:
+                  type: string
+                  description: 太阳码参数，首次进入静默绑定
+            example:
+              code: demo
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1AuthWxLoginResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  token: demo-token
+                  expiresIn: 7200
+                  userId: U10001
+                  isNewUser: false
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1AuthWxLogin
+  /api/v1/auth/refresh:
+    post:
+      tags:
+      - 鉴权与归因
+      summary: 刷新 JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+            example:
+              refreshToken: demo
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1AuthRefreshResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  token: demo-token
+                  expiresIn: 7200
+                  userId: U10001
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1AuthRefresh
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /api/v1/users/me:
+    get:
+      tags:
+      - 鉴权与归因
+      summary: 当前用户档案
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1UsersMeResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  userId: U10001
+                  nickname: 演示用户
+                  openidMasked: oXxxx***Masked
+                  referrerId: REF-SOUTH-001
+                  bindTime: '2026-12-20 10:00:00'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1UsersMe
+  /api/v1/referral/bind:
+    post:
+      tags:
+      - 鉴权与归因
+      summary: 静默绑定推广归因（首次终身有效）
+      description: 重复绑定返回已绑定关系，不覆盖，按幂等处理。
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - referrerId
+              properties:
+                referrerId:
+                  type: string
+                  description: 分仓/异业门店/市场部推广码
+                source:
+                  type: string
+                  enum:
+                  - SOLAR_CODE
+                  - POSTER
+                  - SHARE
+            example:
+              referrerId: REF-SOUTH-001
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1ReferralBindResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  bound: true
+                  referrerId: REF-SOUTH-001
+                  bindTime: '2026-12-20 10:00:00'
+                  firstBind: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1ReferralBind
+  /api/v1/referral/poster:
+    post:
+      tags:
+      - 鉴权与归因
+      summary: 生成带推广码的分享海报
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - scene
+              properties:
+                productId:
+                  type: string
+                scene:
+                  type: string
+                  enum:
+                  - HOME
+                  - PRODUCT
+                  - GIFT
+            example:
+              scene: HOME
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1ReferralPosterResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  posterUrl: https://cdn.example.com/poster/REF-SOUTH-001.png
+                  qrScene: REF-SOUTH-001
+                  expireIn: 1800
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1ReferralPoster
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+  /api/v1/geo/reverse:
+    get:
+      tags:
+      - 位置与选仓
+      summary: 经纬度逆地址解析
+      parameters:
+      - $ref: '#/components/parameters/Lng'
+      - $ref: '#/components/parameters/Lat'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1GeoReverseResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  district: 南山区
+                  address: 深圳市南山区科技园南区91号
+                  location:
+                    lng: 113.95
+                    lat: 22.54
+                  formattedAddress: 深圳市南山区科技园南区91号
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1GeoReverse
+  /api/v1/warehouses/route:
+    get:
+      tags:
+      - 位置与选仓
+      summary: 动态选仓（围栏 + 营业中 + 库存三重过滤）
+      description: 返回覆盖用户坐标、营业中且目标商品有库存的最优仓库及预计送达时间。
+      parameters:
+      - $ref: '#/components/parameters/Lng'
+      - $ref: '#/components/parameters/Lat'
+      - name: skuIds
+        in: query
+        required: true
+        description: 逗号分隔的 SKU ID 列表
+        schema:
+          type: string
+        example: SKU-1001-01
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1WarehousesRouteResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  warehouseId: '1001'
+                  warehouseName: 南山科技园前置仓
+                  distanceKm: 1.2
+                  etaMinutes: 30
+                  etaText: 下单立即30分钟送达
+                  supportedSkus:
+                  - SKU-1001-01
+                  - SKU-1002-01
+                  - SKU-1003-01
+                  deliveryFee: '0.00'
+                  freeDeliveryThreshold: '29.00'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1WarehousesRoute
+  /api/v1/warehouses/nearby:
+    get:
+      tags:
+      - 位置与选仓
+      summary: 附近仓库列表
+      parameters:
+      - $ref: '#/components/parameters/Lng'
+      - $ref: '#/components/parameters/Lat'
+      - name: radius
+        in: query
+        schema:
+          type: integer
+          default: 3000
+          description: 半径（米）
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1WarehousesNearbyResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 1
+                  list:
+                  - warehouseId: '1001'
+                    name: 南山科技园前置仓
+                    distanceKm: 0.0
+                    status: ONLINE
+                    businessHours: 09:00-22:00
+                    isOpen: true
+                    address: 深圳市南山区科技园南区 A1
+                    phone: 138****0001
+                    district: 南山区
+                    available: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1WarehousesNearby
+  /api/v1/fences:
+    get:
+      tags:
+      - 位置与选仓
+      summary: 电子围栏列表（后台）
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: warehouseId
+        in: query
+        schema:
+          type: string
+      - name: district
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1FencesResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 3
+                  list:
+                  - id: '2001'
+                    warehouseId: '1001'
+                    district: 南山区
+                    polygon:
+                    - - 113.93
+                      - 22.55
+                    - - 113.97
+                      - 22.55
+                    - - 113.97
+                      - 22.52
+                    - - 113.93
+                      - 22.52
+                    enabled: true
+                    version: 1
+                  - id: '2002'
+                    warehouseId: '1002'
+                    district: 福田区
+                    polygon:
+                    - - 113.93
+                      - 22.55
+                    - - 113.97
+                      - 22.55
+                    - - 113.97
+                      - 22.52
+                    - - 113.93
+                      - 22.52
+                    enabled: true
+                    version: 1
+                  - id: '2003'
+                    warehouseId: '1003'
+                    district: 罗湖区
+                    polygon:
+                    - - 113.93
+                      - 22.55
+                    - - 113.97
+                      - 22.55
+                    - - 113.97
+                      - 22.52
+                    - - 113.93
+                      - 22.52
+                    enabled: true
+                    version: 1
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: getV1Fences
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+    post:
+      tags:
+      - 位置与选仓
+      summary: 新建电子围栏
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FenceCreate'
+            example:
+              warehouseId: '1001'
+              district: demo
+              polygon:
+              - - 116
+                - 39
+              - - 117
+                - 39
+              - - 116
+                - 40
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1FencesResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  id: '2004'
+                  warehouseId: '1001'
+                  district: 南山区
+                  polygon:
+                  - - 113.9
+                    - 22.51
+                  - - 113.94
+                    - 22.51
+                  - - 113.94
+                    - 22.55
+                  - - 113.9
+                    - 22.51
+                  enabled: true
+                  version: 1
+                  created: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV1Fences
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/fences/{id}:
+    parameters:
+    - $ref: '#/components/parameters/Id'
+    put:
+      tags:
+      - 位置与选仓
+      summary: 编辑电子围栏
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FenceCreate'
+            example:
+              warehouseId: '1001'
+              district: demo
+              polygon:
+              - - 116
+                - 39
+              - - 117
+                - 39
+              - - 116
+                - 40
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PutV1FencesIdResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  id: '2004'
+                  warehouseId: '1001'
+                  district: 南山区
+                  polygon:
+                  - - 113.9
+                    - 22.51
+                  - - 113.94
+                    - 22.51
+                  - - 113.94
+                    - 22.55
+                  - - 113.9
+                    - 22.51
+                  enabled: true
+                  version: 2
+                  updated: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: putV1FencesId
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+    delete:
+      tags:
+      - 位置与选仓
+      summary: 删除电子围栏（逻辑删除）
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/DeleteV1FencesIdResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  deleted: true
+                  id: demo
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: deleteV1FencesId
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/banners:
+    get:
+      tags:
+      - 商品与营销
+      summary: 首屏焦点 Banner（后台可编辑）
+      security: []
+      parameters:
+      - name: position
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - HOME_TOP
+          - HOME_MIDDLE
+        example: HOME_TOP
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1BannersResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                - id: '6001'
+                  title: 30分钟极速达 · 首单立减10元
+                  imageUrl: https://cdn.example.com/banner/top-1.jpg
+                  link: /pages/index/index
+                - id: '6002'
+                  title: 水果礼盒买一送一
+                  imageUrl: https://cdn.example.com/banner/top-2.jpg
+                  link: /pages/product/detail?id=SPU-1001
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1Banners
+  /api/v1/products:
+    get:
+      tags:
+      - 商品与营销
+      summary: 商品瀑布流列表
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: keyword
+        in: query
+        schema:
+          type: string
+      - name: categoryId
+        in: query
+        schema:
+          type: string
+      - name: warehouseId
+        in: query
+        schema:
+          type: string
+      - name: minPrice
+        in: query
+        schema:
+          type: number
+      - name: maxPrice
+        in: query
+        schema:
+          type: number
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1ProductsResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 6
+                  list:
+                  - spuId: SPU-1001
+                    title: 夏日清凉水果礼盒
+                    price: '29.90'
+                    originalPrice: '39.90'
+                    coverUrl: https://cdn.example.com/products/SPU-1001.jpg
+                    shelfCode: A-01
+                    isBundle: true
+                    stockStatus: AVAILABLE
+                  - spuId: SPU-1002
+                    title: 现磨精品咖啡套装
+                    price: '68.00'
+                    originalPrice: '88.00'
+                    coverUrl: https://cdn.example.com/products/SPU-1002.jpg
+                    shelfCode: A-02
+                    isBundle: true
+                    stockStatus: AVAILABLE
+                  - spuId: SPU-1003
+                    title: 有机蔬菜净菜包
+                    price: '19.90'
+                    originalPrice: '25.90'
+                    coverUrl: https://cdn.example.com/products/SPU-1003.jpg
+                    shelfCode: B-01
+                    isBundle: false
+                    stockStatus: AVAILABLE
+                  - spuId: SPU-1004
+                    title: 网红草莓慕斯蛋糕
+                    price: '128.00'
+                    originalPrice: '168.00'
+                    coverUrl: https://cdn.example.com/products/SPU-1004.jpg
+                    shelfCode: C-01
+                    isBundle: false
+                    stockStatus: LOW
+                  - spuId: SPU-1005
+                    title: 进口零食大礼包
+                    price: '88.00'
+                    originalPrice: '108.00'
+                    coverUrl: https://cdn.example.com/products/SPU-1005.jpg
+                    shelfCode: C-02
+                    isBundle: true
+                    stockStatus: AVAILABLE
+                  - spuId: SPU-1006
+                    title: 鲜花速递 · 浪漫玫瑰
+                    price: '218.00'
+                    originalPrice: '268.00'
+                    coverUrl: https://cdn.example.com/products/SPU-1006.jpg
+                    shelfCode: D-01
+                    isBundle: false
+                    stockStatus: AVAILABLE
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1Products
+  /api/v1/products/{id}:
+    get:
+      tags:
+      - 商品与营销
+      summary: 商品详情（含套装内容物拆解）
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1ProductsIdResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  spuId: demo
+                  title: 夏日清凉水果礼盒
+                  price: '29.90'
+                  originalPrice: '39.90'
+                  coverUrl: https://cdn.example.com/products/demo.jpg
+                  shelfCode: A-01
+                  isBundle: true
+                  stockStatus: AVAILABLE
+                  bundleItems:
+                  - name: 麒麟西瓜
+                    qty: 1
+                    imageUrl: https://cdn.example.com/p/watermelon.jpg
+                  - name: 阳光玫瑰葡萄
+                    qty: 1
+                    imageUrl: https://cdn.example.com/p/grape.jpg
+                  supportGreetingCard: true
+                  greetingCardLimit: 20
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1ProductsId
+  /api/v1/products/{id}/stock:
+    get:
+      tags:
+      - 商品与营销
+      summary: 查询指定仓库实时可售库存
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - name: warehouseId
+        in: query
+        required: true
+        schema:
+          type: string
+        example: '1001'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1ProductsIdStockResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  warehouseId: '1001'
+                  skuId: SKU-1001-01
+                  available: 50
+                  locked: 0
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1ProductsIdStock
+  /api/v1/cart/topup-suggest:
+    post:
+      tags:
+      - 商品与营销
+      summary: 满 29 免配送费智能凑单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              - warehouseId
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CartItem'
+                  minItems: 1
+                warehouseId:
+                  type: string
+            example:
+              items:
+              - skuId: SKU-1001-01
+                qty: 1
+              warehouseId: '1001'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1CartTopupSuggestResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  currentAmount: '19.90'
+                  threshold: '29.00'
+                  gapAmount: '9.10'
+                  freeDelivery: false
+                  suggestions:
+                  - spuId: SPU-1003
+                    title: 有机蔬菜净菜包
+                    price: '19.90'
+                    originalPrice: '25.90'
+                    coverUrl: https://cdn.example.com/products/SPU-1003.jpg
+                    shelfCode: B-01
+                    isBundle: false
+                    stockStatus: AVAILABLE
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1CartTopupSuggest
+  /api/v1/greeting-cards:
+    post:
+      tags:
+      - 商品与营销
+      summary: 提交手写祝福贺卡（1-20 字）
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 20
+            example:
+              content: demo
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1GreetingCardsResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  length: 4
+                  saved: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1GreetingCards
+  /api/v1/orders/precheck:
+    post:
+      tags:
+      - 交易核心
+      summary: 下单预校验（不锁库存）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - items
+              - lng
+              - lat
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CartItem'
+                  minItems: 1
+                lng:
+                  type: number
+                lat:
+                  type: number
+            example:
+              items:
+              - skuId: SKU-1001-01
+                qty: 1
+              lng: 116.2
+              lat: 39.1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1OrdersPrecheckResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  pass: true
+                  warehouseId: '1001'
+                  warehouseName: 南山科技园前置仓
+                  etaText: 下单立即20分钟送达
+                  deliveryFee: '0.00'
+                  amount: '29.90'
+                  discount: '0.00'
+                  payAmount: '29.90'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1OrdersPrecheck
+  /api/v1/orders:
+    post:
+      tags:
+      - 交易核心
+      summary: 创建订单（Redis 锁 + 库存预占 + 订单快照）
+      description: 订单创建即固化售价、配送补贴与 20:5:75 分账比例；10 分钟未支付自动关单释放库存。
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderCreate'
+            example:
+              items:
+              - skuId: SKU-1001-01
+                qty: 1
+              warehouseId: '1001'
+              address:
+                receiver: demo
+                phone: '13800000000'
+                detail: demo
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1OrdersResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  orderNo: O202612221000000001
+                  status: PENDING_PAY
+                  amount: '29.90'
+                  deliveryFee: '0.00'
+                  discount: '0.00'
+                  payAmount: '29.90'
+                  payExpireAt: '2026-12-22 10:10:00'
+                  snapshotId: SNAP-20261222001
+                  splitRatio:
+                    warehouse: 0.2
+                    market: 0.05
+                    hq: 0.75
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1Orders
+    get:
+      tags:
+      - 交易核心
+      summary: 当前用户订单列表
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/OrderStatus'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1OrdersResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 1
+                  list:
+                  - orderNo: O202612221000000001
+                    status: PENDING_PAY
+                    amount: '29.90'
+                    deliveryFee: '0.00'
+                    discount: '0.00'
+                    payAmount: '29.90'
+                    payExpireAt: '2026-12-22 10:10:00'
+                    snapshotId: SNAP-20261222001
+                    splitRatio:
+                      warehouse: 0.2
+                      market: 0.05
+                      hq: 0.75
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1Orders
+  /api/v1/orders/{orderNo}:
+    get:
+      tags:
+      - 交易核心
+      summary: 订单详情
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1OrdersOrderNoResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  orderNo: O202612301018540001
+                  status: PENDING_PAY
+                  statusText: 待支付
+                  amount: '29.90'
+                  deliveryFee: '0.00'
+                  discount: '0.00'
+                  payAmount: '29.90'
+                  payExpireAt: '2026-12-30 10:28:54'
+                  warehouseId: '1001'
+                  deliveryNo: null
+                  etaMinutes: null
+                  snapshotId: SNAP-202612301018540001
+                  splitRatio:
+                    warehouse: 0.2
+                    market: 0.05
+                    hq: 0.75
+                  address:
+                    receiver: 示例用户
+                    phone: 138****0000
+                    detail: 示例路 1 号
+                    location:
+                      lng: 113.95
+                      lat: 22.54
+                  greetingCard: null
+                  cancelReason: null
+                  items:
+                  - skuId: SKU-1001-01
+                    spuId: SPU-1001
+                    title: 夏日清凉水果礼盒
+                    qty: 1
+                    price: '29.90'
+                    amount: '29.90'
+                  createdAt: '2026-12-30 10:18:54'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1OrdersOrderNo
+  /api/v1/orders/{orderNo}/pay:
+    post:
+      tags:
+      - 交易核心
+      summary: 发起支付（返回小程序支付参数）
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - channel
+              properties:
+                channel:
+                  type: string
+                  enum:
+                  - WECHAT_PAY
+            example:
+              channel: WECHAT_PAY
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1OrdersOrderNoPayResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  payNo: P202612221000000001
+                  paymentParams:
+                    appId: wx-app-mock-0001
+                    timeStamp: '1766373600'
+                    nonceStr: mockNonceStr1234
+                    package: prepay_id=mock_prepay_20261222
+                    signType: RSA
+                    paySign: mockPaySignPlaceholder
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1OrdersOrderNoPay
+  /api/v1/orders/{orderNo}/cancel:
+    post:
+      tags:
+      - 交易核心
+      summary: 取消订单（原子释放库存预占）
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+            example: {}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1OrdersOrderNoCancelResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  status: CANCELLED
+                  released: true
+                  orderNo: O202612221000000001
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1OrdersOrderNoCancel
+  /api/v1/orders/{orderNo}/refund:
+    post:
+      tags:
+      - 交易核心
+      summary: 申请退款（含售后仲裁）
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                evidence:
+                  type: array
+                  items:
+                    type: string
+                amount:
+                  type: string
+                  description: 不传则全额退款
+                  pattern: ^[0-9]{1,8}[.][0-9]{2}$
+            example:
+              reason: demo
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1OrdersOrderNoRefundResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  orderNo: O202612301018540001
+                  status: REFUNDING
+                  refundNo: R202612301018540001
+                  amount: '29.90'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1OrdersOrderNoRefund
+  /api/v1/orders/{orderNo}/confirm-receipt:
+    post:
+      tags:
+      - 交易核心
+      summary: 确认签收（触发清分记账）
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1OrdersOrderNoConfirmReceiptResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  orderNo: O202612220000904
+                  status: COMPLETED
+                  settlementTriggered: true
+                  ledgerCount: 3
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV1OrdersOrderNoConfirmReceipt
+      x-roles:
+      - CONSUMER
+      - RIDER
+      description: 允许角色为 CONSUMER、RIDER。
+  /api/v1/orders/{orderNo}/status-log:
+    get:
+      tags:
+      - 交易核心
+      summary: 订单状态机流转日志（审计）
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1OrdersOrderNoStatusLogResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 3
+                  list:
+                  - fromStatus: null
+                    toStatus: PENDING_PAY
+                    operator: SYSTEM
+                    remark: 订单创建
+                    createdAt: '2026-12-22 10:00:00'
+                  - fromStatus: PENDING_PAY
+                    toStatus: WAIT_ACCEPT
+                    operator: SYSTEM
+                    remark: 支付回调成功
+                    createdAt: '2026-12-22 10:01:00'
+                  - fromStatus: WAIT_ACCEPT
+                    toStatus: PICKING
+                    operator: WAREHOUSE
+                    remark: 仓库接单
+                    createdAt: '2026-12-22 10:02:00'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: getV1OrdersOrderNoStatusLog
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/callbacks/payment:
+    post:
+      tags:
+      - 支付回调
+      summary: 支付结果回调（验签 + 幂等）
+      description: 验签通过且金额一致后更新订单为 WAIT_ACCEPT 并下发配送单；重复回调返回成功。
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/CallbackSign'
+      - $ref: '#/components/parameters/CallbackTimestamp'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - payNo
+              - orderNo
+              - result
+              - amount
+              properties:
+                payNo:
+                  type: string
+                orderNo:
+                  type: string
+                result:
+                  type: string
+                  enum:
+                  - SUCCESS
+                  - FAIL
+                amount:
+                  type: string
+                  pattern: ^[0-9]{1,8}[.][0-9]{2}$
+                paidAt:
+                  type: string
+            example:
+              payNo: P202612221000000001
+              orderNo: O202612221000000001
+              result: SUCCESS
+              amount: '29.90'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1CallbacksPaymentResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  orderStatus: WAIT_ACCEPT
+                  received: true
+                  deliveryCreated: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1CallbacksPayment
+  /api/v1/callbacks/refund:
+    post:
+      tags:
+      - 支付回调
+      summary: 退款结果回调
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/CallbackSign'
+      - $ref: '#/components/parameters/CallbackTimestamp'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refundNo:
+                  type: string
+                orderNo:
+                  type: string
+                result:
+                  type: string
+                  enum:
+                  - SUCCESS
+                  - FAIL
+                amount:
+                  type: string
+                  pattern: ^[0-9]{1,8}[.][0-9]{2}$
+              required:
+              - refundNo
+              - orderNo
+              - result
+              - amount
+            example:
+              refundNo: R20261222001
+              orderNo: O202612221000000001
+              result: SUCCESS
+              amount: '29.90'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1CallbacksRefundResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  orderStatus: REFUNDED
+                  received: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1CallbacksRefund
+  /api/v1/deliveries:
+    post:
+      tags:
+      - 履约配送
+      summary: 创建三方跑腿配送单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - orderNo
+              - pickupAddress
+              - deliveryAddress
+              properties:
+                orderNo:
+                  type: string
+                pickupAddress:
+                  $ref: '#/components/schemas/Address'
+                deliveryAddress:
+                  $ref: '#/components/schemas/Address'
+                provider:
+                  type: string
+                  description: 不传则按路由策略选择
+            example:
+              orderNo: O202612221000000001
+              pickupAddress:
+                receiver: demo
+                phone: '13800000000'
+                detail: demo
+              deliveryAddress:
+                receiver: demo
+                phone: '13800000000'
+                detail: demo
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1DeliveriesResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  deliveryNo: D52ca3a21af844f1bbc3f908b077665
+                  provider: PAOTUI-A
+                  status: WAIT_ACCEPT
+                  etaMinutes: 28
+                  fee: '5.00'
+                  attempts: 1
+                  switched: false
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV1Deliveries
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/deliveries/{deliveryNo}/track:
+    get:
+      tags:
+      - 履约配送
+      summary: 骑手实时轨迹与送达倒计时
+      parameters:
+      - name: deliveryNo
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1DeliveriesDeliveryNoTrackResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  deliveryNo: D202612221000000001
+                  status: DELIVERING
+                  rider:
+                    name: 李骑手
+                    phoneMasked: 138****5678
+                  currentLocation:
+                    lng: 113.956
+                    lat: 22.543
+                  remainMinutes: 12
+                  etaAt: '2026-12-22 10:30:00'
+                  track:
+                  - lng: 113.95
+                    lat: 22.54
+                    at: '2026-12-22 10:05:00'
+                  - lng: 113.953
+                    lat: 22.541
+                    at: '2026-12-22 10:10:00'
+                  - lng: 113.956
+                    lat: 22.543
+                    at: '2026-12-22 10:15:00'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: getV1DeliveriesDeliveryNoTrack
+      x-roles:
+      - CONSUMER
+      description: 允许角色为 CONSUMER。
+  /api/v1/deliveries/{deliveryNo}/tip:
+    post:
+      tags:
+      - 履约配送
+      summary: 发单超时自动加价（追加小费）
+      parameters:
+      - name: deliveryNo
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount
+              properties:
+                amount:
+                  type: string
+            example:
+              amount: '1.00'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1DeliveriesDeliveryNoTipResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  deliveryNo: D202612221000000001
+                  tipAmount: '29.90'
+                  accepted: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV1DeliveriesDeliveryNoTip
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/deliveries/{deliveryNo}/escalate:
+    post:
+      tags:
+      - 履约配送
+      summary: 超时治理（语音外呼 / 加价 / 切换备用运力）
+      parameters:
+      - name: deliveryNo
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - action
+              - reason
+              properties:
+                action:
+                  type: string
+                  enum:
+                  - VOICE_CALL
+                  - ADD_TIP
+                  - SWITCH_PROVIDER
+                reason:
+                  type: string
+                  enum:
+                  - WAREHOUSE_TIMEOUT
+                  - RIDER_TIMEOUT
+            example:
+              action: VOICE_CALL
+              reason: WAREHOUSE_TIMEOUT
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1DeliveriesDeliveryNoEscalateResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  deliveryNo: D202612221000000001
+                  executed: true
+                  action: VOICE_CALL
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV1DeliveriesDeliveryNoEscalate
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/callbacks/delivery:
+    post:
+      tags:
+      - 履约配送
+      summary: 配送状态 / 轨迹回调
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/CallbackSign'
+      - $ref: '#/components/parameters/CallbackTimestamp'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - deliveryNo
+              - status
+              properties:
+                deliveryNo:
+                  type: string
+                status:
+                  type: string
+                  enum:
+                  - ACCEPTED
+                  - PICKED
+                  - DELIVERING
+                  - SIGNED
+                  - CANCELLED
+                location:
+                  $ref: '#/components/schemas/Location'
+                occurredAt:
+                  type: string
+            example:
+              deliveryNo: D202612221000000001
+              status: ACCEPTED
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1CallbacksDeliveryResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  received: true
+                  status: ACCEPTED
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1CallbacksDelivery
+  /api/v1/settlements/ledger:
+    get:
+      tags:
+      - 清分与分账
+      summary: 清分流水明细（20:5:75，按订单快照比例）
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: partyType
+        in: query
+        schema:
+          $ref: '#/components/schemas/PartyType'
+      - name: partyId
+        in: query
+        schema:
+          type: string
+      - name: periodStart
+        in: query
+        schema:
+          type: string
+      - name: periodEnd
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1SettlementsLedgerResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 6
+                  list:
+                  - orderNo: O202612220000904
+                    partyType: HQ
+                    partyId: HQ-001
+                    ratio: 0.75
+                    amount: '22.42'
+                    status: LEDGERED
+                    period: 2026-12
+                    createdAt: '2026-12-30 10:18:54'
+                  - orderNo: O202612220000904
+                    partyType: MARKET
+                    partyId: MKT-001
+                    ratio: 0.05
+                    amount: '1.50'
+                    status: LEDGERED
+                    period: 2026-12
+                    createdAt: '2026-12-30 10:18:54'
+                  - orderNo: O202612220000904
+                    partyType: WAREHOUSE
+                    partyId: WH-1001
+                    ratio: 0.2
+                    amount: '5.98'
+                    status: LEDGERED
+                    period: 2026-12
+                    createdAt: '2026-12-30 10:18:54'
+                  - orderNo: O202612220000905
+                    partyType: HQ
+                    partyId: HQ-001
+                    ratio: 0.75
+                    amount: '22.42'
+                    status: LEDGERED
+                    period: 2026-12
+                    createdAt: '2026-12-22 11:10:00'
+                  - orderNo: O202612220000905
+                    partyType: MARKET
+                    partyId: MKT-001
+                    ratio: 0.05
+                    amount: '1.50'
+                    status: LEDGERED
+                    period: 2026-12
+                    createdAt: '2026-12-22 11:10:00'
+                  - orderNo: O202612220000905
+                    partyType: WAREHOUSE
+                    partyId: WH-1001
+                    ratio: 0.2
+                    amount: '5.98'
+                    status: LEDGERED
+                    period: 2026-12
+                    createdAt: '2026-12-22 11:10:00'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: getV1SettlementsLedger
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/settlements/summary:
+    get:
+      tags:
+      - 清分与分账
+      summary: 清分汇总统计
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1SettlementsSummaryResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  totalCount: 6
+                  totalAmount: '59.80'
+                  ledgeredAmount: '59.80'
+                  rollbackedAmount: '0.00'
+                  orderCount: 2
+                  byParty:
+                  - partyType: WAREHOUSE
+                    count: 2
+                    amount: '11.96'
+                    ledgeredAmount: '11.96'
+                    rollbackedAmount: '0.00'
+                  - partyType: MARKET
+                    count: 2
+                    amount: '3.00'
+                    ledgeredAmount: '3.00'
+                    rollbackedAmount: '0.00'
+                  - partyType: HQ
+                    count: 2
+                    amount: '44.84'
+                    ledgeredAmount: '44.84'
+                    rollbackedAmount: '0.00'
+                  byPeriod:
+                  - period: 2026-12
+                    count: 6
+                    amount: '59.80'
+                    ledgeredAmount: '59.80'
+                    rollbackedAmount: '0.00'
+                  warehouse: '11.96'
+                  hq: '44.84'
+                  market: '3.00'
+                  period: 2026-12
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: getV1SettlementsSummary
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/settlements/statements:
+    get:
+      tags:
+      - 清分与分账
+      summary: 多方对账单列表
+      parameters:
+      - name: period
+        in: query
+        schema:
+          type: string
+          example: 2026-12
+      - name: partyId
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1SettlementsStatementsResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 3
+                  list:
+                  - statementNo: ST-202612-WH-1001
+                    period: 2026-12
+                    partyType: WAREHOUSE
+                    partyId: WH-1001
+                    orderCount: 2
+                    itemCount: 2
+                    grossAmount: '11.96'
+                    ledgeredAmount: '11.96'
+                    rollbackedAmount: '0.00'
+                    netAmount: '11.96'
+                    status: GENERATED
+                    amount: '11.96'
+                  - statementNo: ST-202612-MKT-001
+                    period: 2026-12
+                    partyType: MARKET
+                    partyId: MKT-001
+                    orderCount: 2
+                    itemCount: 2
+                    grossAmount: '3.00'
+                    ledgeredAmount: '3.00'
+                    rollbackedAmount: '0.00'
+                    netAmount: '3.00'
+                    status: GENERATED
+                    amount: '3.00'
+                  - statementNo: ST-202612-HQ-001
+                    period: 2026-12
+                    partyType: HQ
+                    partyId: HQ-001
+                    orderCount: 2
+                    itemCount: 2
+                    grossAmount: '44.84'
+                    ledgeredAmount: '44.84'
+                    rollbackedAmount: '0.00'
+                    netAmount: '44.84'
+                    status: GENERATED
+                    amount: '44.84'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: getV1SettlementsStatements
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/settlements/statements/export:
+    post:
+      tags:
+      - 清分与分账
+      summary: 异步导出对账单（CSV / Excel）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - period
+              - format
+              properties:
+                period:
+                  type: string
+                partyId:
+                  type: string
+                format:
+                  type: string
+                  enum:
+                  - CSV
+                  - EXCEL
+            example:
+              period: 2026-12
+              format: CSV
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1SettlementsStatementsExportResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  taskId: EXP-202612300001
+                  status: PROCESSING
+                  period: 2026-12
+                  partyId: null
+                  format: CSV
+                  fileName: null
+                  rowCount: 0
+                  downloadUrl: null
+                  notifyChannel: null
+                  notifyContent: null
+                  failReason: null
+                  createdAt: null
+                  finishedAt: null
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV1SettlementsStatementsExport
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v2/profit-share/execute:
+    post:
+      tags:
+      - 清分与分账
+      summary: V2 签收 24h 后自动分账（电商收付通）
+      description: 延迟队列触发，资金原路分给二级商户；重复触发幂等。 允许角色为 HQ。
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - orderNo
+              properties:
+                orderNo:
+                  type: string
+            example:
+              orderNo: O202612221000000001
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV2ProfitShareExecuteResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  orderNo: O202612220000903
+                  shareNo: PS-20261230000001
+                  status: SUCCESS
+                  receivers:
+                  - partyType: WAREHOUSE
+                    merchantId: MCH-WAREHOUSE
+                    amount: '5.98'
+                  - partyType: MARKET
+                    merchantId: MCH-MARKET
+                    amount: '1.50'
+                  triggerAt: '2026-12-30 09:18:51'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV2ProfitShareExecute
+      x-roles:
+      - HQ
+  /api/v2/profit-share/rollback:
+    post:
+      tags:
+      - 清分与分账
+      summary: V2 退款时自动分账回退
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - orderNo
+              - refundNo
+              properties:
+                orderNo:
+                  type: string
+                refundNo:
+                  type: string
+            example:
+              orderNo: O202612221000000001
+              refundNo: demo
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV2ProfitShareRollbackResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  status: ROLLBACKED
+                  orderNo: O202612221000000001
+                  rollbackNo: PSR-20261222001
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV2ProfitShareRollback
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v2/callbacks/profit-share:
+    post:
+      tags:
+      - 清分与分账
+      summary: V2 分账 / 回退结果回调
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/CallbackSign'
+      - $ref: '#/components/parameters/CallbackTimestamp'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                shareNo:
+                  type: string
+                orderNo:
+                  type: string
+                result:
+                  type: string
+                  enum:
+                  - SUCCESS
+                  - FAIL
+                receivers:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      partyType:
+                        $ref: '#/components/schemas/PartyType'
+                      merchantId:
+                        type: string
+                      amount:
+                        type: string
+                    required:
+                    - partyType
+                    - merchantId
+                    - amount
+              required:
+              - shareNo
+              - orderNo
+              - result
+            example:
+              shareNo: demo
+              orderNo: O202612221000000001
+              result: SUCCESS
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV2CallbacksProfitShareResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  received: true
+                  shareStatus: SUCCESS
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV2CallbacksProfitShare
+  /api/v1/admin/warehouses:
+    get:
+      tags:
+      - 后台管理
+      summary: 仓库列表
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1AdminWarehousesResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 3
+                  list:
+                  - id: '1001'
+                    name: 南山科技园前置仓
+                    ownerId: W-001
+                    status: ONLINE
+                    auditResult: PASS
+                    lng: 113.95
+                    lat: 22.54
+                    radius: 3000
+                    businessHours: 09:00-22:00
+                    phone: 138****0001
+                    address: 深圳市南山区科技园南区 A1
+                    district: 南山区
+                    districts:
+                    - 南山区
+                  - id: '1002'
+                    name: 福田中心前置仓
+                    ownerId: W-002
+                    status: ONLINE
+                    auditResult: PASS
+                    lng: 114.06
+                    lat: 22.55
+                    radius: 3500
+                    businessHours: 08:30-23:00
+                    phone: 138****0002
+                    address: 深圳市福田区中心三路 B2
+                    district: 福田区
+                    districts:
+                    - 福田区
+                  - id: '1003'
+                    name: 罗湖东门前置仓
+                    ownerId: W-003
+                    status: BUSY
+                    auditResult: PASS
+                    lng: 114.13
+                    lat: 22.548
+                    radius: 2800
+                    businessHours: 10:00-21:30
+                    phone: 138****0003
+                    address: 深圳市罗湖区东门中路 C3
+                    district: 罗湖区
+                    districts:
+                    - 罗湖区
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1AdminWarehouses
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+    post:
+      tags:
+      - 后台管理
+      summary: 新建仓库
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - ownerId
+              - lng
+              - lat
+              properties:
+                name:
+                  type: string
+                ownerId:
+                  type: string
+                lng:
+                  type: number
+                lat:
+                  type: number
+                businessHours:
+                  type: string
+            example:
+              name: demo
+              ownerId: demo
+              lng: 116.2
+              lat: 39.1
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1AdminWarehousesResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  id: '1004'
+                  name: 示例仓
+                  ownerId: W-004
+                  status: AUDITING
+                  auditResult: null
+                  lng: 116.2
+                  lat: 39.1
+                  radius: 3000
+                  businessHours: 09:00-22:00
+                  phone: null
+                  address: null
+                  district: null
+                  districts: []
+                  created: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1AdminWarehouses
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/admin/warehouses/{id}/audit:
+    put:
+      tags:
+      - 后台管理
+      summary: 仓库入驻审核
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - auditResult
+              properties:
+                auditResult:
+                  type: string
+                  enum:
+                  - PASS
+                  - REJECT
+                remark:
+                  type: string
+            example:
+              auditResult: PASS
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PutV1AdminWarehousesIdAuditResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  id: '1004'
+                  name: 示例仓
+                  ownerId: W-004
+                  status: OFFLINE
+                  auditResult: PASS
+                  lng: 116.2
+                  lat: 39.1
+                  radius: 3000
+                  businessHours: 09:00-22:00
+                  phone: null
+                  address: null
+                  district: null
+                  districts: []
+                  audited: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: putV1AdminWarehousesIdAudit
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/admin/warehouses/{id}/status:
+    put:
+      tags:
+      - 后台管理
+      summary: 仓库营业状态变更
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - ONLINE
+                  - OFFLINE
+                  - BUSY
+            example:
+              status: ONLINE
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PutV1AdminWarehousesIdStatusResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  id: '1004'
+                  name: 示例仓
+                  ownerId: W-004
+                  status: ONLINE
+                  auditResult: PASS
+                  lng: 116.2
+                  lat: 39.1
+                  radius: 3000
+                  businessHours: 09:00-22:00
+                  phone: null
+                  address: null
+                  district: null
+                  districts: []
+                  updated: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: putV1AdminWarehousesIdStatus
+      x-roles:
+      - HQ
+      - WAREHOUSE
+      description: 允许角色为 HQ、WAREHOUSE。
+  /api/v1/admin/products:
+    get:
+      tags:
+      - 后台管理
+      summary: 商品库列表
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: shelfCode
+        in: query
+        schema:
+          type: string
+          example: A-01
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1AdminProductsResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 6
+                  list:
+                  - id: '3001'
+                    spuId: SPU-1001
+                    title: 夏日清凉水果礼盒
+                    subtitle: 精选时令鲜果 · 30分钟极速达
+                    price: '29.90'
+                    originalPrice: '39.90'
+                    coverUrl: https://cdn.example.com/products/fruit-gift.jpg
+                    shelfCode: A-01
+                    categoryId: CAT-FRUIT
+                    isBundle: true
+                    bundleItems:
+                    - name: 麒麟西瓜
+                      qty: 1
+                      imageUrl: https://cdn.example.com/p/watermelon.jpg
+                    - name: 阳光玫瑰葡萄
+                      qty: 1
+                      imageUrl: https://cdn.example.com/p/grape.jpg
+                    supportGreetingCard: true
+                    greetingCardLimit: 20
+                    status: ON_SALE
+                    sortNo: 10
+                    stockStatus: AVAILABLE
+                    skuIds:
+                    - SKU-1001-01
+                  - id: '3002'
+                    spuId: SPU-1002
+                    title: 现磨精品咖啡套装
+                    subtitle: 咖啡豆 + 挂耳 + 手冲壶
+                    price: '68.00'
+                    originalPrice: '88.00'
+                    coverUrl: https://cdn.example.com/products/coffee-set.jpg
+                    shelfCode: A-02
+                    categoryId: CAT-DRINK
+                    isBundle: true
+                    bundleItems:
+                    - name: 精品咖啡豆250g
+                      qty: 1
+                      imageUrl: null
+                    - name: 挂耳咖啡5片
+                      qty: 1
+                      imageUrl: null
+                    - name: 手冲壶
+                      qty: 1
+                      imageUrl: null
+                    supportGreetingCard: true
+                    greetingCardLimit: 20
+                    status: ON_SALE
+                    sortNo: 9
+                    stockStatus: AVAILABLE
+                    skuIds:
+                    - SKU-1002-01
+                  - id: '3003'
+                    spuId: SPU-1003
+                    title: 有机蔬菜净菜包
+                    subtitle: 免洗免切 · 开袋即烹
+                    price: '19.90'
+                    originalPrice: '25.90'
+                    coverUrl: https://cdn.example.com/products/veggie.jpg
+                    shelfCode: B-01
+                    categoryId: CAT-FRESH
+                    isBundle: false
+                    bundleItems: []
+                    supportGreetingCard: false
+                    greetingCardLimit: 20
+                    status: ON_SALE
+                    sortNo: 8
+                    stockStatus: AVAILABLE
+                    skuIds:
+                    - SKU-1003-01
+                  - id: '3004'
+                    spuId: SPU-1004
+                    title: 网红草莓慕斯蛋糕
+                    subtitle: 6寸 · 生日祝福可写贺卡
+                    price: '128.00'
+                    originalPrice: '168.00'
+                    coverUrl: https://cdn.example.com/products/cake.jpg
+                    shelfCode: C-01
+                    categoryId: CAT-CAKE
+                    isBundle: false
+                    bundleItems: []
+                    supportGreetingCard: true
+                    greetingCardLimit: 20
+                    status: ON_SALE
+                    sortNo: 7
+                    stockStatus: AVAILABLE
+                    skuIds:
+                    - SKU-1004-01
+                  - id: '3005'
+                    spuId: SPU-1005
+                    title: 进口零食大礼包
+                    subtitle: 12款全球精选零食
+                    price: '88.00'
+                    originalPrice: '108.00'
+                    coverUrl: https://cdn.example.com/products/snack.jpg
+                    shelfCode: C-02
+                    categoryId: CAT-SNACK
+                    isBundle: true
+                    bundleItems:
+                    - name: 巧克力
+                      qty: 2
+                      imageUrl: null
+                    - name: 坚果
+                      qty: 3
+                      imageUrl: null
+                    supportGreetingCard: true
+                    greetingCardLimit: 20
+                    status: ON_SALE
+                    sortNo: 6
+                    stockStatus: AVAILABLE
+                    skuIds:
+                    - SKU-1005-01
+                  - id: '3006'
+                    spuId: SPU-1006
+                    title: 鲜花速递 · 浪漫玫瑰
+                    subtitle: 11枝红玫瑰 · 同城30分钟达
+                    price: '218.00'
+                    originalPrice: '268.00'
+                    coverUrl: https://cdn.example.com/products/flower.jpg
+                    shelfCode: D-01
+                    categoryId: CAT-FLOWER
+                    isBundle: false
+                    bundleItems: []
+                    supportGreetingCard: true
+                    greetingCardLimit: 20
+                    status: ON_SALE
+                    sortNo: 5
+                    stockStatus: LOW
+                    skuIds:
+                    - SKU-1006-01
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1AdminProducts
+      x-roles:
+      - HQ
+      - WAREHOUSE
+      description: 允许角色为 HQ、WAREHOUSE。
+    post:
+      tags:
+      - 后台管理
+      summary: 新增商品
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ProductDetail'
+              - type: object
+                required:
+                - title
+                - price
+                - shelfCode
+                properties:
+                  price:
+                    type: string
+                    pattern: ^(19\.9[0-9]|[2-9][0-9]\.[0-9]{2}|1[0-9]{2}\.[0-9]{2}|20[0-9]\.[0-9]{2}|21[0-7]\.[0-9]{2}|218\.00)$
+                  shelfCode:
+                    type: string
+                    pattern: ^[A-Z]-[0-9]{2}$
+            example:
+              title: 水果礼盒
+              price: '29.90'
+              spuId: SPU1
+              shelfCode: Z-99
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1AdminProductsResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  id: '3007'
+                  spuId: SPU-1007
+                  title: 示例礼盒
+                  subtitle: null
+                  price: '29.90'
+                  originalPrice: null
+                  coverUrl: null
+                  shelfCode: Z-99
+                  categoryId: C1
+                  isBundle: false
+                  bundleItems: []
+                  supportGreetingCard: false
+                  greetingCardLimit: 20
+                  status: ON_SALE
+                  sortNo: 0
+                  stockStatus: AVAILABLE
+                  skuIds:
+                  - SKU-1007-01
+                  created: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1AdminProducts
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/admin/products/{id}:
+    put:
+      tags:
+      - 后台管理
+      summary: 编辑商品 / 上下架（不影响历史订单快照）
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ProductDetail'
+              - type: object
+                required:
+                - title
+                - price
+                properties:
+                  price:
+                    type: string
+                    pattern: ^(19\.9[0-9]|[2-9][0-9]\.[0-9]{2}|1[0-9]{2}\.[0-9]{2}|20[0-9]\.[0-9]{2}|21[0-7]\.[0-9]{2}|218\.00)$
+                  shelfCode:
+                    type: string
+                    pattern: ^[A-Z]-[0-9]{2}$
+            example:
+              title: 水果礼盒
+              price: '29.90'
+              spuId: SPU1
+              shelfCode: Z-99
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PutV1AdminProductsIdResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  id: '3007'
+                  spuId: SPU-1007
+                  title: 示例礼盒
+                  subtitle: null
+                  price: '30.00'
+                  originalPrice: null
+                  coverUrl: null
+                  shelfCode: Z-99
+                  categoryId: C1
+                  isBundle: false
+                  bundleItems: []
+                  supportGreetingCard: false
+                  greetingCardLimit: 20
+                  status: ON_SALE
+                  sortNo: 0
+                  stockStatus: AVAILABLE
+                  skuIds:
+                  - SKU-1007-01
+                  updated: true
+                  historySnapshotPreserved: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: putV1AdminProductsId
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/admin/orders:
+    get:
+      tags:
+      - 后台管理
+      summary: 订单监控列表
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/OrderStatus'
+      - name: warehouseId
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1AdminOrdersResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  total: 1
+                  exceptionCount: 1
+                  byStatus:
+                    PENDING_PAY: 0
+                    WAIT_ACCEPT: 1
+                    PICKING: 0
+                    WAIT_PICKUP: 0
+                    DELIVERING: 0
+                    COMPLETED: 0
+                    CANCELLED: 0
+                    REFUNDING: 0
+                    REFUNDED: 0
+                  list:
+                  - orderNo: O202612220000901
+                    status: WAIT_ACCEPT
+                    statusText: 待接单
+                    amount: '29.90'
+                    deliveryFee: '0.00'
+                    discount: '0.00'
+                    payAmount: '29.90'
+                    payExpireAt: '2026-12-22 10:10:00'
+                    snapshotId: SNAP-202612220000901
+                    splitRatio:
+                      warehouse: 0.2
+                      market: 0.05
+                      hq: 0.75
+                    userId: U202612220001
+                    warehouseId: '1001'
+                    warehouseName: 南山科技园前置仓
+                    createdAt: '2026-12-22 10:00:00'
+                    paidAt: null
+                    completedAt: null
+                    receiver: 张先生
+                    phoneMasked: 138****8888
+                    skuCount: 1
+                    itemQty: 1
+                    deliveryNo: null
+                    deliveryStatus: null
+                    provider: null
+                    refundNo: null
+                    refundStatus: null
+                    pendingReviewCount: 0
+                    exception: true
+                    exceptionReason: 仓库接单超时
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1AdminOrders
+      x-roles:
+      - HQ
+      - WAREHOUSE
+      description: 允许角色为 HQ、WAREHOUSE。
+  /api/v1/admin/orders/{orderNo}/intervene:
+    post:
+      tags:
+      - 后台管理
+      summary: 异常订单人工干预
+      parameters:
+      - name: orderNo
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - action
+              - reason
+              properties:
+                action:
+                  type: string
+                  enum:
+                  - FORCE_CANCEL
+                  - REFUND
+                  - RESCHEDULE
+                reason:
+                  type: string
+            example:
+              action: FORCE_CANCEL
+              reason: demo
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1AdminOrdersOrderNoInterveneResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  orderNo: O202612220000901
+                  action: FORCE_CANCEL
+                  beforeStatus: WAIT_ACCEPT
+                  afterStatus: CANCELLED
+                  executed: true
+                  remark: 已取消订单
+                  refundNo: null
+                  deliveryNo: null
+                  provider: null
+                  releasedStock: false
+                  processedReviewCount: 0
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: postV1AdminOrdersOrderNoIntervene
+      x-roles:
+      - HQ
+      - WAREHOUSE
+      description: 允许角色为 HQ、WAREHOUSE。
+  /api/v1/admin/dashboard/overview:
+    get:
+      tags:
+      - 后台管理
+      summary: 数据看板总览（V2）
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1AdminDashboardOverviewResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  orderCount: 6
+                  gmv: '255.60'
+                  avgFulfillMinutes: 24.0
+                  onTimeRate: 0.95
+                  settlementAmount:
+                    warehouse: '0.00'
+                    market: '0.00'
+                    hq: '0.00'
+                  trend:
+                  - date: '2026-12-24'
+                    orders: 0
+                    gmv: '0.00'
+                  - date: '2026-12-25'
+                    orders: 0
+                    gmv: '0.00'
+                  - date: '2026-12-26'
+                    orders: 0
+                    gmv: '0.00'
+                  - date: '2026-12-27'
+                    orders: 0
+                    gmv: '0.00'
+                  - date: '2026-12-28'
+                    orders: 0
+                    gmv: '0.00'
+                  - date: '2026-12-29'
+                    orders: 0
+                    gmv: '0.00'
+                  - date: '2026-12-30'
+                    orders: 1
+                    gmv: '29.90'
+                  days: 7
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1AdminDashboardOverview
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/admin/reports/fulfillment:
+    get:
+      tags:
+      - 后台管理
+      summary: 履约报表（超时率 / 外呼次数 / 运力切换）
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1AdminReportsFulfillmentResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  totalOrders: 6
+                  timeoutRate: 0.667
+                  voiceCallCount: 1
+                  providerSwitchCount: 0
+                  avgAcceptSeconds: 30
+                  timeoutOrderCount: 4
+                  acceptSampleCount: 2
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1AdminReportsFulfillment
+      x-roles:
+      - HQ
+      description: 允许角色为 HQ。
+  /api/v1/admin/audit-logs:
+    get:
+      tags:
+      - 后台管理
+      summary: 操作审计日志
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1AdminAuditLogsResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  page: 1
+                  pageSize: 20
+                  total: 2
+                  list:
+                  - id: O-1799577131307001
+                    orderNo: O202612220000901
+                    fromStatus: WAIT_ACCEPT
+                    toStatus: CANCELLED
+                    operator: HQ:HQ-0001
+                    operatorRole: HQ
+                    action: FORCE_CANCEL
+                    remark: '[后台干预] demo'
+                    traceId: null
+                    source: OP_LOG
+                    createdAt: '2026-12-30 10:18:54'
+                  - id: S-1799497131306012
+                    orderNo: O202612220000901
+                    fromStatus: WAIT_ACCEPT
+                    toStatus: CANCELLED
+                    operator: HQ:HQ-0001
+                    operatorRole: SYSTEM
+                    action: STATUS_CHANGE
+                    remark: '后台强制取消: demo'
+                    traceId: null
+                    source: STATUS_LOG
+                    createdAt: '2026-12-30 10:18:54'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      operationId: getV1AdminAuditLogs
+      x-roles:
+      - HQ
+      - WAREHOUSE
+      description: 允许角色为 HQ、WAREHOUSE。
+  /api/v1/voice-calls:
+    post:
+      tags:
+      - 消息通知
+      summary: 发起语音外呼（仓库接单超时提醒）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phone
+              - warehouseId
+              - orderNo
+              properties:
+                phone:
+                  type: string
+                warehouseId:
+                  type: string
+                orderNo:
+                  type: string
+                template:
+                  type: string
+            example:
+              phone: '13800000000'
+              warehouseId: '1001'
+              orderNo: O202612221000000001
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1VoiceCallsResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  id: VC-20261230101855-32E49E
+                  phone: 138****0000
+                  warehouseId: '1001'
+                  orderNo: O202612220000901
+                  status: CALLED
+                  template: WAREHOUSE_ACCEPT_TIMEOUT
+                  callAt: '2026-12-30 10:18:55'
+                  durationSeconds: 18
+                  callResult: MOCK_DIALED
+                  deliveryNo: null
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV1VoiceCalls
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-roles:
+      - HQ
+      - WAREHOUSE
+      description: 允许角色为 HQ、WAREHOUSE。
+  /api/v1/voice-calls/{id}:
+    get:
+      tags:
+      - 消息通知
+      summary: 查询外呼结果
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/GetV1VoiceCallsIdResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  id: VC-20261230101855-32E49E
+                  phone: 138****0000
+                  warehouseId: '1001'
+                  orderNo: O202612220000901
+                  status: CALLED
+                  template: WAREHOUSE_ACCEPT_TIMEOUT
+                  callAt: '2026-12-30 10:18:55'
+                  durationSeconds: 18
+                  callResult: MOCK_DIALED
+                  deliveryNo: null
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: getV1VoiceCallsId
+      x-roles:
+      - HQ
+      - WAREHOUSE
+      description: 允许角色为 HQ、WAREHOUSE。
+  /api/v1/notifications:
+    post:
+      tags:
+      - 消息通知
+      summary: 站内信 / 模板消息推送
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - userId
+              - template
+              properties:
+                userId:
+                  type: string
+                template:
+                  type: string
+                params:
+                  type: object
+                  additionalProperties: true
+            example:
+              userId: demo
+              template: demo
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/ApiResponse'
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      enum:
+                      - 0
+                    data:
+                      $ref: '#/components/schemas/PostV1NotificationsResult'
+              example:
+                code: 0
+                message: OK
+                traceId: demo-trace
+                data:
+                  messageId: MSG-20261230101855-C2CE72
+                  status: SENT
+                  template: ORDER_DELIVERING
+                  userId: U202612220001
+                  channel: IN_APP
+                  title: 订单配送中
+                  content: 订单已由骑手取货，正在为您配送
+                  sentAt: '2026-12-30 10:18:55'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '403':
+          $ref: '#/components/responses/Error403'
+      operationId: postV1Notifications
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      x-roles:
+      - HQ
+      - WAREHOUSE
+      description: 允许角色为 HQ、WAREHOUSE。
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: C 端与后台统一 JWT；后台角色由 role 声明（HQ / WAREHOUSE / MARKET）
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 所有 POST 写接口必填，UUID，24h 内去重
+      schema:
+        type: string
+        format: uuid
+    CallbackSign:
+      name: X-Sign
+      in: header
+      required: true
+      description: 三方回调签名
+      schema:
+        type: string
+    CallbackTimestamp:
+      name: X-Timestamp
+      in: header
+      required: true
+      description: 秒级时间戳，5 分钟有效期
+      schema:
+        type: string
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    Lng:
+      name: lng
+      in: query
+      required: true
+      schema:
+        type: number
+        example: 113.95
+        minimum: -180
+        maximum: 180
+      description: 经度（GCJ-02）
+    Lat:
+      name: lat
+      in: query
+      required: true
+      schema:
+        type: number
+        example: 22.54
+        minimum: -90
+        maximum: 90
+      description: 纬度（GCJ-02）
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        default: 1
+        minimum: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        default: 20
+        maximum: 100
+        minimum: 1
+  responses:
+    Error400:
+      description: 参数错误 40001 / 回调验签失败 40002
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error401:
+      description: 登录失效 40101
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error403:
+      description: 角色不足 40301
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error404:
+      description: 资源或可用仓不存在 40401
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error409:
+      description: 状态冲突 40901 / 缺货 40902 / 幂等冲突 40903 / 已绑定 40904
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error410:
+      description: 订单超时 41001
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error500:
+      description: 内部异常 50001
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Error503:
+      description: 三方不可用 50002 / 超时 50003
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    ApiResponse:
+      type: object
+      required:
+      - code
+      - message
+      - traceId
+      - data
+      properties:
+        code:
+          type: integer
+          description: 0 成功；非 0 见错误码表
+        message:
+          type: string
+        data: {}
+        traceId:
+          type: string
+    LoginData:
+      type: object
+      properties:
+        token:
+          type: string
+        expiresIn:
+          type: integer
+        userId:
+          type: string
+        isNewUser:
+          type: boolean
+    RouteData:
+      type: object
+      properties:
+        warehouseId:
+          type: string
+        warehouseName:
+          type: string
+        distanceKm:
+          type: number
+        etaMinutes:
+          type: integer
+        etaText:
+          type: string
+          example: 下单立即30分钟送达
+        supportedSkus:
+          type: array
+          items:
+            type: string
+        deliveryFee:
+          type: string
+        freeDeliveryThreshold:
+          type: string
+          example: '29.00'
+    Fence:
+      type: object
+      properties:
+        id:
+          type: string
+        warehouseId:
+          type: string
+        district:
+          type: string
+        polygon:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+            minItems: 2
+          minItems: 3
+        enabled:
+          type: boolean
+        version:
+          type: integer
+    FenceCreate:
+      type: object
+      required:
+      - warehouseId
+      - district
+      - polygon
+      properties:
+        warehouseId:
+          type: string
+        district:
+          type: string
+        polygon:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+            minItems: 2
+            maxItems: 2
+          minItems: 3
+        enabled:
+          type: boolean
+          default: true
+    Banner:
+      type: object
+      properties:
+        id:
+          type: string
+        imageUrl:
+          type: string
+          format: uri
+        link:
+          type: string
+        title:
+          type: string
+    Product:
+      type: object
+      properties:
+        spuId:
+          type: string
+        title:
+          type: string
+        price:
+          type: string
+          description: 元，两位小数
+        originalPrice:
+          type: string
+        coverUrl:
+          type: string
+        shelfCode:
+          type: string
+          example: A-01
+        isBundle:
+          type: boolean
+        stockStatus:
+          type: string
+          enum:
+          - AVAILABLE
+          - LOW
+          - OUT_OF_STOCK
+    ProductDetail:
+      allOf:
+      - $ref: '#/components/schemas/Product'
+      - type: object
+        properties:
+          bundleItems:
+            type: array
+            items:
+              type: object
+              properties:
+                name:
+                  type: string
+                qty:
+                  type: integer
+                imageUrl:
+                  type: string
+                  nullable: true
+          supportGreetingCard:
+            type: boolean
+          greetingCardLimit:
+            type: integer
+            example: 20
+    CartItem:
+      type: object
+      required:
+      - skuId
+      - qty
+      properties:
+        skuId:
+          type: string
+        qty:
+          type: integer
+          minimum: 1
+    Address:
+      type: object
+      required:
+      - receiver
+      - phone
+      - detail
+      properties:
+        receiver:
+          type: string
+        phone:
+          type: string
+        detail:
+          type: string
+        location:
+          $ref: '#/components/schemas/Location'
+    Location:
+      type: object
+      properties:
+        lng:
+          type: number
+        lat:
+          type: number
+    OrderCreate:
+      type: object
+      required:
+      - items
+      - warehouseId
+      - address
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CartItem'
+          minItems: 1
+        warehouseId:
+          type: string
+        address:
+          $ref: '#/components/schemas/Address'
+        addressId:
+          type: string
+          description: 仅辅助标识，仍须传入 address 快照
+        greetingCard:
+          type: string
+          maxLength: 20
+    OrderData:
+      type: object
+      properties:
+        orderNo:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        amount:
+          type: string
+        deliveryFee:
+          type: string
+        discount:
+          type: string
+        payAmount:
+          type: string
+        payExpireAt:
+          type: string
+        snapshotId:
+          type: string
+        splitRatio:
+          type: object
+          properties:
+            warehouse:
+              type: number
+              example: 0.2
+            market:
+              type: number
+              example: 0.05
+            hq:
+              type: number
+              example: 0.75
+    OrderStatus:
+      type: string
+      enum:
+      - PENDING_PAY
+      - WAIT_ACCEPT
+      - PICKING
+      - WAIT_PICKUP
+      - DELIVERING
+      - COMPLETED
+      - CANCELLED
+      - REFUNDING
+      - REFUNDED
+    PayData:
+      type: object
+      properties:
+        payNo:
+          type: string
+        paymentParams:
+          type: object
+          properties:
+            appId:
+              type: string
+            timeStamp:
+              type: string
+            nonceStr:
+              type: string
+            package:
+              type: string
+            signType:
+              type: string
+            paySign:
+              type: string
+    TrackData:
+      type: object
+      properties:
+        deliveryNo:
+          type: string
+        status:
+          type: string
+        rider:
+          type: object
+          properties:
+            name:
+              type: string
+              nullable: true
+            phoneMasked:
+              type: string
+              nullable: true
+        currentLocation:
+          $ref: '#/components/schemas/Location'
+        remainMinutes:
+          type: integer
+        etaAt:
+          type: string
+        track:
+          type: array
+          items:
+            type: object
+            properties:
+              lng:
+                type: number
+              lat:
+                type: number
+              at:
+                type: string
+    PartyType:
+      type: string
+      enum:
+      - WAREHOUSE
+      - MARKET
+      - HQ
+      description: 分仓 20% / 市场部 5% / 总部 75%
+    LedgerItem:
+      type: object
+      properties:
+        orderNo:
+          type: string
+        partyType:
+          $ref: '#/components/schemas/PartyType'
+        partyId:
+          type: string
+        ratio:
+          type: number
+        amount:
+          type: string
+        status:
+          type: string
+          enum:
+          - LEDGERED
+          - SHARING
+          - SHARED
+          - ROLLBACKED
+    ErrorResponse:
+      type: object
+      required:
+      - code
+      - message
+      - traceId
+      - data
+      properties:
+        code:
+          type: integer
+          minimum: 1
+        message:
+          type: string
+        traceId:
+          type: string
+        data:
+          type: object
+          nullable: true
+    PostV1AuthWxLoginResult:
+      allOf:
+      - $ref: '#/components/schemas/LoginData'
+      - type: object
+        required:
+        - token
+        - expiresIn
+        - userId
+        - isNewUser
+        properties:
+          token:
+            type: string
+          expiresIn:
+            type: integer
+          userId:
+            type: string
+          isNewUser:
+            type: boolean
+    PostV1AuthRefreshResult:
+      type: object
+      required:
+      - token
+      - expiresIn
+      - userId
+      properties:
+        token:
+          type: string
+        expiresIn:
+          type: integer
+        userId:
+          type: string
+    GetV1UsersMeResult:
+      allOf:
+      - type: object
+        properties:
+          userId:
+            type: string
+          nickname:
+            type: string
+            nullable: true
+          openidMasked:
+            type: string
+          referrerId:
+            type: string
+            nullable: true
+          bindTime:
+            type: string
+            nullable: true
+      - type: object
+        required:
+        - userId
+        - nickname
+        - openidMasked
+        - referrerId
+        - bindTime
+        properties:
+          userId:
+            type: string
+          nickname:
+            type: string
+            nullable: true
+          openidMasked:
+            type: string
+          referrerId:
+            type: string
+            nullable: true
+          bindTime:
+            type: string
+            nullable: true
+    PostV1ReferralBindResult:
+      allOf:
+      - type: object
+        properties:
+          bound:
+            type: boolean
+          referrerId:
+            type: string
+          bindTime:
+            type: string
+          firstBind:
+            type: boolean
+      - type: object
+        required:
+        - bound
+        - referrerId
+        - bindTime
+        - firstBind
+        properties:
+          bound:
+            type: boolean
+          referrerId:
+            type: string
+          bindTime:
+            type: string
+          firstBind:
+            type: boolean
+    PostV1ReferralPosterResult:
+      allOf:
+      - type: object
+        properties:
+          posterUrl:
+            type: string
+            format: uri
+          qrScene:
+            type: string
+          expireIn:
+            type: integer
+      - type: object
+        required:
+        - posterUrl
+        - qrScene
+        - expireIn
+        properties:
+          posterUrl:
+            type: string
+          qrScene:
+            type: string
+          expireIn:
+            type: integer
+    GetV1GeoReverseResult:
+      type: object
+      required:
+      - address
+      - district
+      - formattedAddress
+      - location
+      properties:
+        address:
+          type: string
+        district:
+          type: string
+        formattedAddress:
+          type: string
+        location:
+          type: object
+          properties:
+            lng:
+              type: number
+            lat:
+              type: number
+          required:
+          - lng
+          - lat
+    GetV1WarehousesRouteResult:
+      allOf:
+      - $ref: '#/components/schemas/RouteData'
+      - type: object
+        required:
+        - warehouseId
+        - warehouseName
+        - distanceKm
+        - etaMinutes
+        - etaText
+        - supportedSkus
+        - deliveryFee
+        - freeDeliveryThreshold
+        properties:
+          warehouseId:
+            type: string
+          warehouseName:
+            type: string
+          distanceKm:
+            type: number
+          etaMinutes:
+            type: integer
+          etaText:
+            type: string
+          supportedSkus:
+            type: array
+            items:
+              type: string
+          deliveryFee:
+            type: string
+          freeDeliveryThreshold:
+            type: string
+    GetV1WarehousesNearbyResult:
+      type: object
+      required:
+      - total
+      - list
+      properties:
+        total:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            required:
+            - warehouseId
+            - name
+            - distanceKm
+            - status
+            - businessHours
+            - isOpen
+            - address
+            - phone
+            - district
+            - available
+            properties:
+              warehouseId:
+                type: string
+              name:
+                type: string
+              distanceKm:
+                type: number
+              status:
+                type: string
+              businessHours:
+                type: string
+                nullable: true
+              isOpen:
+                type: boolean
+              address:
+                type: string
+              phone:
+                type: string
+                nullable: true
+              district:
+                type: string
+                nullable: true
+              available:
+                type: boolean
+    GetV1FencesResult:
+      allOf:
+      - type: object
+        properties:
+          total:
+            type: integer
+          list:
+            type: array
+            items:
+              $ref: '#/components/schemas/Fence'
+      - type: object
+        required:
+        - total
+        - list
+        properties:
+          total:
+            type: integer
+          list:
+            type: array
+            items:
+              type: object
+              required:
+              - id
+              - warehouseId
+              - district
+              - polygon
+              - enabled
+              - version
+              properties:
+                id:
+                  type: string
+                warehouseId:
+                  type: string
+                district:
+                  type: string
+                polygon:
+                  type: array
+                  items:
+                    type: array
+                    items:
+                      type: number
+                enabled:
+                  type: boolean
+                version:
+                  type: integer
+    PostV1FencesResult:
+      type: object
+      required:
+      - id
+      - created
+      - warehouseId
+      - district
+      - polygon
+      - enabled
+      - version
+      properties:
+        id:
+          type: string
+        created:
+          type: boolean
+        warehouseId:
+          type: string
+        district:
+          type: string
+          nullable: true
+        polygon:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+        enabled:
+          type: boolean
+        version:
+          type: integer
+    PutV1FencesIdResult:
+      type: object
+      required:
+      - id
+      - updated
+      - version
+      - warehouseId
+      - district
+      - polygon
+      - enabled
+      properties:
+        id:
+          type: string
+        updated:
+          type: boolean
+        version:
+          type: integer
+        warehouseId:
+          type: string
+        district:
+          type: string
+          nullable: true
+        polygon:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+        enabled:
+          type: boolean
+    DeleteV1FencesIdResult:
+      type: object
+      required:
+      - deleted
+      - id
+      properties:
+        deleted:
+          type: boolean
+        id:
+          type: string
+    GetV1BannersResult:
+      allOf:
+      - type: array
+        items:
+          $ref: '#/components/schemas/Banner'
+      - type: array
+        items:
+          type: object
+          required:
+          - id
+          - title
+          - imageUrl
+          - link
+          properties:
+            id:
+              type: string
+            title:
+              type: string
+            imageUrl:
+              type: string
+            link:
+              type: string
+    GetV1ProductsResult:
+      allOf:
+      - type: object
+        properties:
+          total:
+            type: integer
+          list:
+            type: array
+            items:
+              $ref: '#/components/schemas/Product'
+      - type: object
+        required:
+        - total
+        - list
+        properties:
+          total:
+            type: integer
+          list:
+            type: array
+            items:
+              type: object
+              required:
+              - spuId
+              - title
+              - price
+              - originalPrice
+              - coverUrl
+              - shelfCode
+              - isBundle
+              - stockStatus
+              properties:
+                spuId:
+                  type: string
+                title:
+                  type: string
+                price:
+                  type: string
+                originalPrice:
+                  type: string
+                coverUrl:
+                  type: string
+                shelfCode:
+                  type: string
+                isBundle:
+                  type: boolean
+                stockStatus:
+                  type: string
+    GetV1ProductsIdResult:
+      allOf:
+      - $ref: '#/components/schemas/ProductDetail'
+      - type: object
+        required:
+        - spuId
+        - title
+        - price
+        - originalPrice
+        - coverUrl
+        - shelfCode
+        - isBundle
+        - stockStatus
+        - bundleItems
+        - supportGreetingCard
+        - greetingCardLimit
+        properties:
+          spuId:
+            type: string
+          title:
+            type: string
+          price:
+            type: string
+          originalPrice:
+            type: string
+          coverUrl:
+            type: string
+          shelfCode:
+            type: string
+          isBundle:
+            type: boolean
+          stockStatus:
+            type: string
+          bundleItems:
+            type: array
+            items:
+              type: object
+              required:
+              - name
+              - qty
+              - imageUrl
+              properties:
+                name:
+                  type: string
+                qty:
+                  type: integer
+                imageUrl:
+                  type: string
+                  nullable: true
+          supportGreetingCard:
+            type: boolean
+          greetingCardLimit:
+            type: integer
+    GetV1ProductsIdStockResult:
+      type: object
+      required:
+      - warehouseId
+      - skuId
+      - available
+      - locked
+      properties:
+        warehouseId:
+          type: string
+        skuId:
+          type: string
+        available:
+          type: integer
+        locked:
+          type: integer
+    PostV1CartTopupSuggestResult:
+      allOf:
+      - type: object
+        properties:
+          currentAmount:
+            type: string
+          threshold:
+            type: string
+          gapAmount:
+            type: string
+          freeDelivery:
+            type: boolean
+          suggestions:
+            type: array
+            items:
+              $ref: '#/components/schemas/Product'
+      - type: object
+        required:
+        - currentAmount
+        - threshold
+        - gapAmount
+        - freeDelivery
+        - suggestions
+        properties:
+          currentAmount:
+            type: string
+          threshold:
+            type: string
+          gapAmount:
+            type: string
+          freeDelivery:
+            type: boolean
+          suggestions:
+            type: array
+            items:
+              type: object
+              required:
+              - spuId
+              - title
+              - price
+              - originalPrice
+              - coverUrl
+              - shelfCode
+              - isBundle
+              - stockStatus
+              properties:
+                spuId:
+                  type: string
+                title:
+                  type: string
+                price:
+                  type: string
+                originalPrice:
+                  type: string
+                coverUrl:
+                  type: string
+                shelfCode:
+                  type: string
+                isBundle:
+                  type: boolean
+                stockStatus:
+                  type: string
+    PostV1GreetingCardsResult:
+      type: object
+      required:
+      - length
+      - saved
+      properties:
+        length:
+          type: integer
+        saved:
+          type: boolean
+    PostV1OrdersPrecheckResult:
+      type: object
+      required:
+      - pass
+      - warehouseId
+      - warehouseName
+      - etaText
+      - deliveryFee
+      - amount
+      - discount
+      - payAmount
+      properties:
+        pass:
+          type: boolean
+        warehouseId:
+          type: string
+        warehouseName:
+          type: string
+        etaText:
+          type: string
+        deliveryFee:
+          type: string
+        amount:
+          type: string
+        discount:
+          type: string
+        payAmount:
+          type: string
+    PostV1OrdersResult:
+      allOf:
+      - $ref: '#/components/schemas/OrderData'
+      - type: object
+        required:
+        - orderNo
+        - status
+        - amount
+        - deliveryFee
+        - discount
+        - payAmount
+        - payExpireAt
+        - snapshotId
+        - splitRatio
+        properties:
+          orderNo:
+            type: string
+          status:
+            type: string
+          amount:
+            type: string
+          deliveryFee:
+            type: string
+          discount:
+            type: string
+          payAmount:
+            type: string
+          payExpireAt:
+            type: string
+          snapshotId:
+            type: string
+          splitRatio:
+            type: object
+            required:
+            - warehouse
+            - market
+            - hq
+            properties:
+              warehouse:
+                type: number
+              market:
+                type: number
+              hq:
+                type: number
+    GetV1OrdersResult:
+      type: object
+      required:
+      - total
+      - list
+      properties:
+        total:
+          type: integer
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderData'
+    GetV1OrdersOrderNoResult:
+      type: object
+      required:
+      - orderNo
+      - status
+      - amount
+      - deliveryFee
+      - discount
+      - payAmount
+      - payExpireAt
+      - snapshotId
+      - splitRatio
+      - warehouseId
+      - address
+      - items
+      - createdAt
+      - statusText
+      - deliveryNo
+      - etaMinutes
+      - greetingCard
+      - cancelReason
+      properties:
+        orderNo:
+          type: string
+        status:
+          type: string
+        amount:
+          type: string
+        deliveryFee:
+          type: string
+        discount:
+          type: string
+        payAmount:
+          type: string
+        payExpireAt:
+          type: string
+        snapshotId:
+          type: string
+        splitRatio:
+          type: object
+          required:
+          - warehouse
+          - market
+          - hq
+          properties:
+            warehouse:
+              type: number
+            market:
+              type: number
+            hq:
+              type: number
+        warehouseId:
+          type: string
+        address:
+          $ref: '#/components/schemas/Address'
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              skuId:
+                type: string
+              spuId:
+                type: string
+              title:
+                type: string
+              qty:
+                type: integer
+              price:
+                type: string
+              amount:
+                type: string
+            required:
+            - skuId
+            - spuId
+            - title
+            - qty
+            - price
+            - amount
+        createdAt:
+          type: string
+        statusText:
+          type: string
+        deliveryNo:
+          type: string
+          nullable: true
+        etaMinutes:
+          type: integer
+          nullable: true
+        greetingCard:
+          type: string
+          nullable: true
+        cancelReason:
+          type: string
+          nullable: true
+    PostV1OrdersOrderNoPayResult:
+      allOf:
+      - $ref: '#/components/schemas/PayData'
+      - type: object
+        required:
+        - payNo
+        - paymentParams
+        properties:
+          payNo:
+            type: string
+          paymentParams:
+            type: object
+            required:
+            - appId
+            - timeStamp
+            - nonceStr
+            - package
+            - signType
+            - paySign
+            properties:
+              appId:
+                type: string
+              timeStamp:
+                type: string
+              nonceStr:
+                type: string
+              package:
+                type: string
+              signType:
+                type: string
+              paySign:
+                type: string
+    PostV1OrdersOrderNoCancelResult:
+      type: object
+      required:
+      - status
+      - released
+      - orderNo
+      properties:
+        status:
+          type: string
+        released:
+          type: boolean
+        orderNo:
+          type: string
+    PostV1OrdersOrderNoRefundResult:
+      type: object
+      required:
+      - status
+      - orderNo
+      - refundNo
+      - amount
+      properties:
+        status:
+          type: string
+        orderNo:
+          type: string
+        refundNo:
+          type: string
+        amount:
+          type: string
+    PostV1OrdersOrderNoConfirmReceiptResult:
+      type: object
+      required:
+      - status
+      - orderNo
+      - settlementTriggered
+      - ledgerCount
+      properties:
+        status:
+          type: string
+        orderNo:
+          type: string
+        settlementTriggered:
+          type: boolean
+        ledgerCount:
+          type: integer
+    GetV1OrdersOrderNoStatusLogResult:
+      type: object
+      required:
+      - total
+      - list
+      properties:
+        total:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            required:
+            - fromStatus
+            - toStatus
+            - operator
+            - remark
+            - createdAt
+            properties:
+              fromStatus:
+                type: string
+                nullable: true
+              toStatus:
+                type: string
+              operator:
+                type: string
+              remark:
+                type: string
+              createdAt:
+                type: string
+    PostV1CallbacksPaymentResult:
+      type: object
+      required:
+      - orderStatus
+      - received
+      - deliveryCreated
+      properties:
+        orderStatus:
+          type: string
+        received:
+          type: boolean
+        deliveryCreated:
+          type: boolean
+    PostV1CallbacksRefundResult:
+      type: object
+      required:
+      - orderStatus
+      - received
+      properties:
+        orderStatus:
+          type: string
+        received:
+          type: boolean
+    PostV1DeliveriesResult:
+      allOf:
+      - type: object
+        properties:
+          deliveryNo:
+            type: string
+          provider:
+            type: string
+          status:
+            type: string
+          etaMinutes:
+            type: integer
+          fee:
+            type: string
+      - type: object
+        required:
+        - deliveryNo
+        - provider
+        - status
+        - etaMinutes
+        - fee
+        - attempts
+        - switched
+        properties:
+          deliveryNo:
+            type: string
+          provider:
+            type: string
+          status:
+            type: string
+          etaMinutes:
+            type: integer
+          fee:
+            type: string
+          attempts:
+            type: integer
+          switched:
+            type: boolean
+    GetV1DeliveriesDeliveryNoTrackResult:
+      allOf:
+      - $ref: '#/components/schemas/TrackData'
+      - type: object
+        required:
+        - deliveryNo
+        - status
+        - rider
+        - currentLocation
+        - remainMinutes
+        - etaAt
+        - track
+        properties:
+          deliveryNo:
+            type: string
+          status:
+            type: string
+          rider:
+            type: object
+            required:
+            - name
+            - phoneMasked
+            properties:
+              name:
+                type: string
+                nullable: true
+              phoneMasked:
+                type: string
+                nullable: true
+          currentLocation:
+            type: object
+            required:
+            - lng
+            - lat
+            properties:
+              lng:
+                type: number
+              lat:
+                type: number
+          remainMinutes:
+            type: integer
+          etaAt:
+            type: string
+          track:
+            type: array
+            items:
+              type: object
+              required:
+              - lng
+              - lat
+              - at
+              properties:
+                lng:
+                  type: number
+                lat:
+                  type: number
+                at:
+                  type: string
+    PostV1DeliveriesDeliveryNoTipResult:
+      type: object
+      required:
+      - deliveryNo
+      - tipAmount
+      - accepted
+      properties:
+        deliveryNo:
+          type: string
+        tipAmount:
+          type: string
+        accepted:
+          type: boolean
+    PostV1DeliveriesDeliveryNoEscalateResult:
+      type: object
+      required:
+      - deliveryNo
+      - executed
+      - action
+      properties:
+        deliveryNo:
+          type: string
+        executed:
+          type: boolean
+        action:
+          type: string
+    PostV1CallbacksDeliveryResult:
+      type: object
+      required:
+      - received
+      - status
+      properties:
+        received:
+          type: boolean
+        status:
+          type: string
+    GetV1SettlementsLedgerResult:
+      allOf:
+      - type: object
+        properties:
+          total:
+            type: integer
+          list:
+            type: array
+            items:
+              $ref: '#/components/schemas/LedgerItem'
+      - type: object
+        required:
+        - total
+        - list
+        properties:
+          total:
+            type: integer
+          list:
+            type: array
+            items:
+              type: object
+              required:
+              - orderNo
+              - partyType
+              - partyId
+              - ratio
+              - amount
+              - status
+              - period
+              - createdAt
+              properties:
+                orderNo:
+                  type: string
+                partyType:
+                  type: string
+                partyId:
+                  type: string
+                ratio:
+                  type: number
+                amount:
+                  type: string
+                status:
+                  type: string
+                period:
+                  type: string
+                createdAt:
+                  type: string
+    GetV1SettlementsSummaryResult:
+      type: object
+      required:
+      - totalAmount
+      - warehouse
+      - market
+      - hq
+      - orderCount
+      - period
+      - totalCount
+      - ledgeredAmount
+      - rollbackedAmount
+      - byParty
+      - byPeriod
+      properties:
+        totalAmount:
+          type: string
+        warehouse:
+          type: string
+        market:
+          type: string
+        hq:
+          type: string
+        orderCount:
+          type: integer
+        period:
+          type: string
+        totalCount:
+          type: integer
+        ledgeredAmount:
+          type: string
+        rollbackedAmount:
+          type: string
+        byParty:
+          type: array
+          items:
+            type: object
+            properties:
+              partyType:
+                type: string
+              count:
+                type: integer
+              amount:
+                type: string
+              ledgeredAmount:
+                type: string
+              rollbackedAmount:
+                type: string
+            required:
+            - partyType
+            - count
+            - amount
+            - ledgeredAmount
+            - rollbackedAmount
+        byPeriod:
+          type: array
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+              count:
+                type: integer
+              amount:
+                type: string
+              ledgeredAmount:
+                type: string
+              rollbackedAmount:
+                type: string
+            required:
+            - period
+            - count
+            - amount
+            - ledgeredAmount
+            - rollbackedAmount
+    GetV1SettlementsStatementsResult:
+      type: object
+      required:
+      - total
+      - list
+      properties:
+        total:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            required:
+            - statementNo
+            - partyId
+            - period
+            - amount
+            - status
+            - partyType
+            - orderCount
+            - itemCount
+            - grossAmount
+            - ledgeredAmount
+            - rollbackedAmount
+            - netAmount
+            properties:
+              statementNo:
+                type: string
+              partyId:
+                type: string
+              period:
+                type: string
+              amount:
+                type: string
+              status:
+                type: string
+              partyType:
+                type: string
+              orderCount:
+                type: integer
+              itemCount:
+                type: integer
+              grossAmount:
+                type: string
+              ledgeredAmount:
+                type: string
+              rollbackedAmount:
+                type: string
+              netAmount:
+                type: string
+    PostV1SettlementsStatementsExportResult:
+      type: object
+      required:
+      - status
+      - downloadUrl
+      - taskId
+      - period
+      - partyId
+      - format
+      - fileName
+      - rowCount
+      - notifyChannel
+      - notifyContent
+      - failReason
+      - createdAt
+      - finishedAt
+      properties:
+        status:
+          type: string
+        downloadUrl:
+          type: string
+          nullable: true
+        taskId:
+          type: string
+        period:
+          type: string
+        partyId:
+          type: string
+          nullable: true
+        format:
+          type: string
+        fileName:
+          type: string
+          nullable: true
+        rowCount:
+          type: integer
+        notifyChannel:
+          type: string
+          nullable: true
+        notifyContent:
+          type: string
+          nullable: true
+        failReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          nullable: true
+        finishedAt:
+          type: string
+          nullable: true
+    PostV2ProfitShareExecuteResult:
+      type: object
+      required:
+      - shareNo
+      - orderNo
+      - status
+      - triggerAt
+      - receivers
+      properties:
+        shareNo:
+          type: string
+        orderNo:
+          type: string
+        status:
+          type: string
+        triggerAt:
+          type: string
+        receivers:
+          type: array
+          items:
+            type: object
+            required:
+            - partyType
+            - merchantId
+            - amount
+            properties:
+              partyType:
+                type: string
+              merchantId:
+                type: string
+              amount:
+                type: string
+    PostV2ProfitShareRollbackResult:
+      type: object
+      required:
+      - status
+      - orderNo
+      - rollbackNo
+      properties:
+        status:
+          type: string
+        orderNo:
+          type: string
+        rollbackNo:
+          type: string
+    PostV2CallbacksProfitShareResult:
+      type: object
+      required:
+      - received
+      - shareStatus
+      properties:
+        received:
+          type: boolean
+        shareStatus:
+          type: string
+    GetV1AdminWarehousesResult:
+      type: object
+      required:
+      - total
+      - list
+      properties:
+        total:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            - ownerId
+            - status
+            - lng
+            - lat
+            - auditResult
+            - radius
+            - businessHours
+            - phone
+            - address
+            - district
+            - districts
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              ownerId:
+                type: string
+              status:
+                type: string
+              lng:
+                type: number
+              lat:
+                type: number
+              auditResult:
+                type: string
+                nullable: true
+              radius:
+                type: integer
+              businessHours:
+                type: string
+                nullable: true
+              phone:
+                type: string
+                nullable: true
+              address:
+                type: string
+                nullable: true
+              district:
+                type: string
+                nullable: true
+              districts:
+                type: array
+                items:
+                  type: string
+    PostV1AdminWarehousesResult:
+      type: object
+      required:
+      - id
+      - created
+      - auditResult
+      - name
+      - ownerId
+      - status
+      - lng
+      - lat
+      - radius
+      - businessHours
+      - phone
+      - address
+      - district
+      - districts
+      properties:
+        id:
+          type: string
+        created:
+          type: boolean
+        auditResult:
+          type: string
+          nullable: true
+        name:
+          type: string
+        ownerId:
+          type: string
+        status:
+          type: string
+        lng:
+          type: number
+        lat:
+          type: number
+        radius:
+          type: integer
+        businessHours:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        district:
+          type: string
+          nullable: true
+        districts:
+          type: array
+          items:
+            type: string
+    PutV1AdminWarehousesIdAuditResult:
+      type: object
+      required:
+      - id
+      - auditResult
+      - audited
+      - name
+      - ownerId
+      - status
+      - lng
+      - lat
+      - radius
+      - businessHours
+      - phone
+      - address
+      - district
+      - districts
+      properties:
+        id:
+          type: string
+        auditResult:
+          type: string
+          nullable: true
+        audited:
+          type: boolean
+        name:
+          type: string
+        ownerId:
+          type: string
+        status:
+          type: string
+        lng:
+          type: number
+        lat:
+          type: number
+        radius:
+          type: integer
+        businessHours:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        district:
+          type: string
+          nullable: true
+        districts:
+          type: array
+          items:
+            type: string
+    PutV1AdminWarehousesIdStatusResult:
+      type: object
+      required:
+      - status
+      - id
+      - updated
+      - name
+      - ownerId
+      - auditResult
+      - lng
+      - lat
+      - radius
+      - businessHours
+      - phone
+      - address
+      - district
+      - districts
+      properties:
+        status:
+          type: string
+        id:
+          type: string
+        updated:
+          type: boolean
+        name:
+          type: string
+        ownerId:
+          type: string
+        auditResult:
+          type: string
+          nullable: true
+        lng:
+          type: number
+        lat:
+          type: number
+        radius:
+          type: integer
+        businessHours:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        address:
+          type: string
+          nullable: true
+        district:
+          type: string
+          nullable: true
+        districts:
+          type: array
+          items:
+            type: string
+    GetV1AdminProductsResult:
+      type: object
+      required:
+      - total
+      - list
+      properties:
+        total:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            required:
+            - spuId
+            - title
+            - price
+            - originalPrice
+            - coverUrl
+            - shelfCode
+            - isBundle
+            - stockStatus
+            - id
+            - subtitle
+            - categoryId
+            - bundleItems
+            - supportGreetingCard
+            - greetingCardLimit
+            - status
+            - sortNo
+            - skuIds
+            properties:
+              spuId:
+                type: string
+              title:
+                type: string
+              price:
+                type: string
+              originalPrice:
+                type: string
+                nullable: true
+              coverUrl:
+                type: string
+                nullable: true
+              shelfCode:
+                type: string
+              isBundle:
+                type: boolean
+              stockStatus:
+                type: string
+              id:
+                type: string
+              subtitle:
+                type: string
+                nullable: true
+              categoryId:
+                type: string
+                nullable: true
+              bundleItems:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    qty:
+                      type: integer
+                    imageUrl:
+                      type: string
+                      nullable: true
+                  required:
+                  - name
+                  - qty
+                  - imageUrl
+              supportGreetingCard:
+                type: boolean
+              greetingCardLimit:
+                type: integer
+              status:
+                type: string
+              sortNo:
+                type: integer
+              skuIds:
+                type: array
+                items:
+                  type: string
+    PostV1AdminProductsResult:
+      type: object
+      required:
+      - created
+      - spuId
+      - id
+      - title
+      - subtitle
+      - price
+      - originalPrice
+      - coverUrl
+      - shelfCode
+      - categoryId
+      - isBundle
+      - bundleItems
+      - supportGreetingCard
+      - greetingCardLimit
+      - status
+      - sortNo
+      - stockStatus
+      - skuIds
+      properties:
+        created:
+          type: boolean
+        spuId:
+          type: string
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        price:
+          type: string
+        originalPrice:
+          type: string
+          nullable: true
+        coverUrl:
+          type: string
+          nullable: true
+        shelfCode:
+          type: string
+          nullable: true
+        categoryId:
+          type: string
+          nullable: true
+        isBundle:
+          type: boolean
+        bundleItems:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              qty:
+                type: integer
+              imageUrl:
+                type: string
+                nullable: true
+            required:
+            - name
+            - qty
+            - imageUrl
+        supportGreetingCard:
+          type: boolean
+        greetingCardLimit:
+          type: integer
+        status:
+          type: string
+        sortNo:
+          type: integer
+        stockStatus:
+          type: string
+        skuIds:
+          type: array
+          items:
+            type: string
+    PutV1AdminProductsIdResult:
+      type: object
+      required:
+      - spuId
+      - updated
+      - historySnapshotPreserved
+      - id
+      - title
+      - subtitle
+      - price
+      - originalPrice
+      - coverUrl
+      - shelfCode
+      - categoryId
+      - isBundle
+      - bundleItems
+      - supportGreetingCard
+      - greetingCardLimit
+      - status
+      - sortNo
+      - stockStatus
+      - skuIds
+      properties:
+        spuId:
+          type: string
+        updated:
+          type: boolean
+        historySnapshotPreserved:
+          type: boolean
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        price:
+          type: string
+        originalPrice:
+          type: string
+          nullable: true
+        coverUrl:
+          type: string
+          nullable: true
+        shelfCode:
+          type: string
+          nullable: true
+        categoryId:
+          type: string
+          nullable: true
+        isBundle:
+          type: boolean
+        bundleItems:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              qty:
+                type: integer
+              imageUrl:
+                type: string
+                nullable: true
+            required:
+            - name
+            - qty
+            - imageUrl
+        supportGreetingCard:
+          type: boolean
+        greetingCardLimit:
+          type: integer
+        status:
+          type: string
+        sortNo:
+          type: integer
+        stockStatus:
+          type: string
+        skuIds:
+          type: array
+          items:
+            type: string
+    GetV1AdminOrdersResult:
+      type: object
+      required:
+      - total
+      - list
+      - exceptionCount
+      - byStatus
+      properties:
+        total:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            properties:
+              orderNo:
+                type: string
+              status:
+                type: string
+              statusText:
+                type: string
+              amount:
+                type: string
+              deliveryFee:
+                type: string
+              discount:
+                type: string
+              payAmount:
+                type: string
+              payExpireAt:
+                type: string
+              snapshotId:
+                type: string
+              splitRatio:
+                type: object
+                properties:
+                  warehouse:
+                    type: number
+                  market:
+                    type: number
+                  hq:
+                    type: number
+                required:
+                - warehouse
+                - market
+                - hq
+              userId:
+                type: string
+              warehouseId:
+                type: string
+              warehouseName:
+                type: string
+                nullable: true
+              createdAt:
+                type: string
+              paidAt:
+                type: string
+                nullable: true
+              completedAt:
+                type: string
+                nullable: true
+              receiver:
+                type: string
+                nullable: true
+              phoneMasked:
+                type: string
+                nullable: true
+              skuCount:
+                type: integer
+              itemQty:
+                type: integer
+              deliveryNo:
+                type: string
+                nullable: true
+              deliveryStatus:
+                type: string
+                nullable: true
+              provider:
+                type: string
+                nullable: true
+              refundNo:
+                type: string
+                nullable: true
+              refundStatus:
+                type: string
+                nullable: true
+              pendingReviewCount:
+                type: integer
+              exception:
+                type: boolean
+              exceptionReason:
+                type: string
+                nullable: true
+            required:
+            - orderNo
+            - status
+            - statusText
+            - amount
+            - deliveryFee
+            - discount
+            - payAmount
+            - payExpireAt
+            - snapshotId
+            - splitRatio
+            - userId
+            - warehouseId
+            - warehouseName
+            - createdAt
+            - paidAt
+            - completedAt
+            - receiver
+            - phoneMasked
+            - skuCount
+            - itemQty
+            - deliveryNo
+            - deliveryStatus
+            - provider
+            - refundNo
+            - refundStatus
+            - pendingReviewCount
+            - exception
+            - exceptionReason
+        exceptionCount:
+          type: integer
+        byStatus:
+          type: object
+          properties:
+            PENDING_PAY:
+              type: integer
+            WAIT_ACCEPT:
+              type: integer
+            PICKING:
+              type: integer
+            WAIT_PICKUP:
+              type: integer
+            DELIVERING:
+              type: integer
+            COMPLETED:
+              type: integer
+            CANCELLED:
+              type: integer
+            REFUNDING:
+              type: integer
+            REFUNDED:
+              type: integer
+          required:
+          - PENDING_PAY
+          - WAIT_ACCEPT
+          - PICKING
+          - WAIT_PICKUP
+          - DELIVERING
+          - COMPLETED
+          - CANCELLED
+          - REFUNDING
+          - REFUNDED
+    PostV1AdminOrdersOrderNoInterveneResult:
+      type: object
+      required:
+      - orderNo
+      - action
+      - executed
+      - beforeStatus
+      - afterStatus
+      - remark
+      - refundNo
+      - deliveryNo
+      - provider
+      - releasedStock
+      - processedReviewCount
+      properties:
+        orderNo:
+          type: string
+        action:
+          type: string
+        executed:
+          type: boolean
+        beforeStatus:
+          type: string
+        afterStatus:
+          type: string
+        remark:
+          type: string
+        refundNo:
+          type: string
+          nullable: true
+        deliveryNo:
+          type: string
+          nullable: true
+        provider:
+          type: string
+          nullable: true
+        releasedStock:
+          type: boolean
+        processedReviewCount:
+          type: integer
+    GetV1AdminDashboardOverviewResult:
+      allOf:
+      - type: object
+        properties:
+          orderCount:
+            type: integer
+          gmv:
+            type: string
+          avgFulfillMinutes:
+            type: number
+          onTimeRate:
+            type: number
+          settlementAmount:
+            type: object
+            properties:
+              warehouse:
+                type: string
+              market:
+                type: string
+              hq:
+                type: string
+          trend:
+            type: array
+            items:
+              type: object
+              properties:
+                date:
+                  type: string
+                orders:
+                  type: integer
+                gmv:
+                  type: string
+      - type: object
+        required:
+        - orderCount
+        - gmv
+        - avgFulfillMinutes
+        - onTimeRate
+        - settlementAmount
+        - trend
+        - days
+        properties:
+          orderCount:
+            type: integer
+          gmv:
+            type: string
+          avgFulfillMinutes:
+            type: number
+          onTimeRate:
+            type: number
+          settlementAmount:
+            type: object
+            required:
+            - warehouse
+            - market
+            - hq
+            properties:
+              warehouse:
+                type: string
+              market:
+                type: string
+              hq:
+                type: string
+          trend:
+            type: array
+            items:
+              type: object
+              required:
+              - date
+              - orders
+              - gmv
+              properties:
+                date:
+                  type: string
+                orders:
+                  type: integer
+                gmv:
+                  type: string
+          days:
+            type: integer
+    GetV1AdminReportsFulfillmentResult:
+      type: object
+      required:
+      - totalOrders
+      - timeoutRate
+      - voiceCallCount
+      - providerSwitchCount
+      - avgAcceptSeconds
+      - timeoutOrderCount
+      - acceptSampleCount
+      properties:
+        totalOrders:
+          type: integer
+        timeoutRate:
+          type: number
+        voiceCallCount:
+          type: integer
+        providerSwitchCount:
+          type: integer
+        avgAcceptSeconds:
+          type: integer
+        timeoutOrderCount:
+          type: integer
+        acceptSampleCount:
+          type: integer
+    GetV1AdminAuditLogsResult:
+      type: object
+      required:
+      - total
+      - list
+      - page
+      - pageSize
+      properties:
+        total:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - orderNo
+            - fromStatus
+            - toStatus
+            - operator
+            - remark
+            - createdAt
+            - operatorRole
+            - action
+            - traceId
+            - source
+            properties:
+              id:
+                type: string
+              orderNo:
+                type: string
+              fromStatus:
+                type: string
+                nullable: true
+              toStatus:
+                type: string
+              operator:
+                type: string
+              remark:
+                type: string
+              createdAt:
+                type: string
+              operatorRole:
+                type: string
+                nullable: true
+              action:
+                type: string
+              traceId:
+                type: string
+                nullable: true
+              source:
+                type: string
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    PostV1VoiceCallsResult:
+      type: object
+      required:
+      - id
+      - phone
+      - warehouseId
+      - orderNo
+      - status
+      - template
+      - callAt
+      - durationSeconds
+      - callResult
+      - deliveryNo
+      properties:
+        id:
+          type: string
+        phone:
+          type: string
+        warehouseId:
+          type: string
+        orderNo:
+          type: string
+        status:
+          type: string
+        template:
+          type: string
+        callAt:
+          type: string
+        durationSeconds:
+          type: integer
+        callResult:
+          type: string
+        deliveryNo:
+          type: string
+          nullable: true
+    GetV1VoiceCallsIdResult:
+      type: object
+      required:
+      - status
+      - id
+      - durationSeconds
+      - phone
+      - warehouseId
+      - orderNo
+      - template
+      - callAt
+      - callResult
+      - deliveryNo
+      properties:
+        status:
+          type: string
+        id:
+          type: string
+        durationSeconds:
+          type: integer
+        phone:
+          type: string
+          nullable: true
+        warehouseId:
+          type: string
+        orderNo:
+          type: string
+        template:
+          type: string
+        callAt:
+          type: string
+        callResult:
+          type: string
+        deliveryNo:
+          type: string
+          nullable: true
+    PostV1NotificationsResult:
+      type: object
+      required:
+      - messageId
+      - status
+      - template
+      - userId
+      - channel
+      - title
+      - content
+      - sentAt
+      properties:
+        messageId:
+          type: string
+        status:
+          type: string
+        template:
+          type: string
+        userId:
+          type: string
+        channel:
+          type: string
+        title:
+          type: string
+        content:
+          type: string
+        sentAt:
+          type: string
