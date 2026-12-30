@@ -15,14 +15,16 @@ import java.util.function.Supplier;
 public class CallbackController {
     private final ScenarioHelper scenario;
     private final MockOrders orders;
+    private final com.o2o.mock.MockSettlement book;
     private final String secret;
     private record Event(JsonNode body, Map<String,Object> result) {}
     private final Map<List<String>, Event> events = new HashMap<>();
 
-    public CallbackController(ScenarioHelper scenario, MockOrders orders,
+    public CallbackController(ScenarioHelper scenario, MockOrders orders, com.o2o.mock.MockSettlement book,
             @Value("${o2o.callback.secret:" + CallbackSignUtil.DEFAULT_SECRET + "}") String secret) {
         this.scenario = scenario;
         this.orders = orders;
+        this.book = book;
         this.secret = secret;
     }
 
@@ -98,6 +100,9 @@ public class CallbackController {
             parts.add(String.join("|",field(r,"partyType"),field(r,"merchantId"),field(r,"amount")));
         boolean valid = CallbackSignUtil.verifyProfitShare(secret,req.getHeader("X-Timestamp"),id,order,result,
                 CallbackSignUtil.joinReceiversDigest(parts),req.getHeader("X-Sign"));
-        return receive(valid,List.of("share",id,result),b,() -> Map.of("received",true,"shareStatus",result));
+        return receive(valid,List.of("share",id,result),b,() -> {
+            book.verify(order,id,parts);
+            return Map.of("received",true,"shareStatus",result);
+        });
     }
 }

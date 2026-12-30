@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.3.0
+  version: 1.4.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。详见配套 HTML。
   contact:
     name: 乙方技术总包
@@ -2394,6 +2394,8 @@ paths:
                     partyId: HQ-001
                     ratio: 0.75
                     amount: '22.42'
+                    netAmount: '22.42'
+                    rollbackedAmount: '0.00'
                     status: LEDGERED
                     period: 2026-12
                     createdAt: '2026-12-30 10:18:54'
@@ -2402,6 +2404,8 @@ paths:
                     partyId: MKT-001
                     ratio: 0.05
                     amount: '1.50'
+                    netAmount: '1.50'
+                    rollbackedAmount: '0.00'
                     status: LEDGERED
                     period: 2026-12
                     createdAt: '2026-12-30 10:18:54'
@@ -2410,6 +2414,8 @@ paths:
                     partyId: WH-1001
                     ratio: 0.2
                     amount: '5.98'
+                    netAmount: '5.98'
+                    rollbackedAmount: '0.00'
                     status: LEDGERED
                     period: 2026-12
                     createdAt: '2026-12-30 10:18:54'
@@ -2418,6 +2424,8 @@ paths:
                     partyId: HQ-001
                     ratio: 0.75
                     amount: '22.42'
+                    netAmount: '22.42'
+                    rollbackedAmount: '0.00'
                     status: LEDGERED
                     period: 2026-12
                     createdAt: '2026-12-22 11:10:00'
@@ -2426,6 +2434,8 @@ paths:
                     partyId: MKT-001
                     ratio: 0.05
                     amount: '1.50'
+                    netAmount: '1.50'
+                    rollbackedAmount: '0.00'
                     status: LEDGERED
                     period: 2026-12
                     createdAt: '2026-12-22 11:10:00'
@@ -2434,6 +2444,8 @@ paths:
                     partyId: WH-1001
                     ratio: 0.2
                     amount: '5.98'
+                    netAmount: '5.98'
+                    rollbackedAmount: '0.00'
                     status: LEDGERED
                     period: 2026-12
                     createdAt: '2026-12-22 11:10:00'
@@ -2454,12 +2466,17 @@ paths:
       operationId: getV1SettlementsLedger
       x-roles:
       - HQ
-      description: 允许角色为 HQ。
+      description: HQ 查询。amount 为原始记账，rollbackedAmount 为已冲正金额，netAmount 为两者之差。分仓和市场部按快照比例四舍五入到分，总部承接尾差。
   /api/v1/settlements/summary:
     get:
       tags:
       - 清分与分账
       summary: 清分汇总统计
+      parameters:
+      - {name: period, in: query, schema: {type: string, example: '2026-12'}}
+      - {name: partyType, in: query, schema: {type: string, enum: [WAREHOUSE, MARKET, HQ]}}
+      - {name: partyId, in: query, schema: {type: string}}
+      - {name: status, in: query, schema: {type: string, enum: [LEDGERED, SHARING, SHARED, ROLLBACKED]}}
       responses:
         '200':
           description: 成功
@@ -2483,6 +2500,11 @@ paths:
                 data:
                   totalCount: 6
                   totalAmount: '59.80'
+                  netAmount: '59.80'
+                  reconciliation:
+                    checkedOrders: 2
+                    mismatchCount: 0
+                    issues: []
                   ledgeredAmount: '59.80'
                   rollbackedAmount: '0.00'
                   orderCount: 2
@@ -2529,7 +2551,7 @@ paths:
       operationId: getV1SettlementsSummary
       x-roles:
       - HQ
-      description: 允许角色为 HQ。
+      description: HQ 查询。totalAmount 为原值，ledgeredAmount 和 netAmount 为扣除冲正后的净值。reconciliation 为全库最近一次逐单内部对账结果，不受汇总筛选条件影响，最多列出 20 条差异。未检查的订单不计入 checkedOrders。
   /api/v1/settlements/statements:
     get:
       tags:
@@ -2621,7 +2643,7 @@ paths:
       operationId: getV1SettlementsStatements
       x-roles:
       - HQ
-      description: 允许角色为 HQ。
+      description: HQ 查询。净值为 grossAmount 减 rollbackedAmount，退款只扣一次，导出使用同一口径。
   /api/v1/settlements/statements/export:
     post:
       tags:
@@ -2723,7 +2745,7 @@ paths:
                 orderNo:
                   type: string
             example:
-              orderNo: O202612221000000001
+              orderNo: O202612220000903
       responses:
         '200':
           description: 成功
@@ -2750,10 +2772,10 @@ paths:
                   status: SUCCESS
                   receivers:
                   - partyType: WAREHOUSE
-                    merchantId: MCH-WAREHOUSE
+                    merchantId: MCH-WH-1001
                     amount: '5.98'
                   - partyType: MARKET
-                    merchantId: MCH-MARKET
+                    merchantId: MCH-MKT-001
                     amount: '1.50'
                   triggerAt: '2026-12-30 09:18:51'
         '400':
@@ -2793,8 +2815,8 @@ paths:
                 refundNo:
                   type: string
             example:
-              orderNo: O202612221000000001
-              refundNo: demo
+              orderNo: O202612220000905
+              refundNo: R202612220000905
       responses:
         '200':
           description: 成功
@@ -2817,7 +2839,7 @@ paths:
                 traceId: demo-trace
                 data:
                   status: ROLLBACKED
-                  orderNo: O202612221000000001
+                  orderNo: O202612220000905
                   rollbackNo: PSR-20261222001
         '400':
           $ref: '#/components/responses/Error400'
@@ -2838,7 +2860,7 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       x-roles:
       - HQ
-      description: 允许角色为 HQ。
+      description: 仅在退款成功后按退款单号冲正。已冲正返回原回退单号，退款未成功或无已清分流水返回 40901。
   /api/v2/callbacks/profit-share:
     post:
       tags:
@@ -2884,8 +2906,8 @@ paths:
               - orderNo
               - result
             example:
-              shareNo: demo
-              orderNo: O202612221000000001
+              shareNo: PS-20261230000001
+              orderNo: O202612220000903
               result: SUCCESS
       responses:
         '200':
@@ -4662,6 +4684,10 @@ components:
     LedgerItem:
       type: object
       properties:
+        netAmount:
+          type: string
+        rollbackedAmount:
+          type: string
         orderNo:
           type: string
         partyType:
@@ -5719,6 +5745,8 @@ components:
               - partyId
               - ratio
               - amount
+              - netAmount
+              - rollbackedAmount
               - status
               - period
               - createdAt
@@ -5742,6 +5770,8 @@ components:
     GetV1SettlementsSummaryResult:
       type: object
       required:
+      - netAmount
+      - reconciliation
       - totalAmount
       - warehouse
       - market
@@ -5754,6 +5784,23 @@ components:
       - byParty
       - byPeriod
       properties:
+        netAmount:
+          type: string
+        reconciliation:
+          type: object
+          required: [checkedOrders, mismatchCount, issues]
+          properties:
+            checkedOrders: {type: integer, minimum: 0}
+            mismatchCount: {type: integer, minimum: 0}
+            issues:
+              type: array
+              maxItems: 20
+              items:
+                type: object
+                required: [orderNo, result]
+                properties:
+                  orderNo: {type: string}
+                  result: {type: string}
         totalAmount:
           type: string
         warehouse:

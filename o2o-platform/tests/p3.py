@@ -104,7 +104,7 @@ def launch(stack, shared=None):
         if shared:
             args.remove("--spring.profiles.active=default")
             if name.startswith("trade"):
-                args.append("--o2o.delivery.escalation.scan-ms=500")
+                args.extend(["--o2o.delivery.escalation.scan-ms=500","--o2o.settlement.check.scan-ms=700"])
                 args.append("--o2o.trade.node="+("2" if name=="trade2" else "1"))
             args += ["--spring.profiles.active=mysql", "--spring.sql.init.mode=never",
                      "--spring.datasource.url="+shared["url"], "--spring.datasource.username=p4",
@@ -350,8 +350,32 @@ def run(shared=False):
     for i in (35,36,37,38): call(i)
     share = call(39,body=dict(orderNo=seed+"3"))
     event = dict(shareNo=share["shareNo"],orderNo=seed+"3",result="SUCCESS",receivers=share["receivers"])
+    wrong = [dict(r) for r in share["receivers"]]
+    wrong[0]["amount"],wrong[1]["amount"]=wrong[1]["amount"],wrong[0]["amount"]
+    expect(41,400,40001,body=dict(event,receivers=wrong))
     assert call(41,body=event)==expect(41,200,0,body=event)
-    call(40,body=dict(orderNo=seed+"5",refundNo="R202612220000905"))
+    pending = dict(orderNo=seed+"5",refundNo="R202612220000905")
+    expect(40,409,40901,body=pending)
+    confirmed = dict(pending,amount="29.90",result="SUCCESS")
+    assert expect(29,200,0,body=confirmed)==expect(29,200,0,body=confirmed)
+    first_rollback = call(40,body=pending)
+    assert expect(40,200,0,body=pending)==first_rollback
+    rows = expect(35,200,0)["list"]
+    full = [r for r in rows if r["orderNo"]==pending["orderNo"]]
+    assert len(full)==3 and all(r["netAmount"]=="0.00" and r["amount"]==r["rollbackedAmount"] for r in full)
+    part = expect(25,200,0,role=order_role,ids=order_id,body=dict(reason="partial",amount="10.01"))
+    notice = dict(orderNo=order_id["orderNo"],refundNo=part["refundNo"],amount="10.01",result="SUCCESS")
+    expect(29,400,40001,body=dict(notice,amount="10.011"))
+    assert expect(29,200,0,body=notice)==expect(29,200,0,body=notice)
+    rows = expect(35,200,0)["list"]
+    actual = {r["partyType"]:r["rollbackedAmount"] for r in rows if r["orderNo"]==order_id["orderNo"]}
+    assert actual=={"WAREHOUSE":"2.00","MARKET":"0.50","HQ":"7.51"},actual
+    totals = expect(36,200,0)
+    assert totals["rollbackedAmount"]=="39.91",totals
+    statements = expect(37,200,0)["list"]
+    for line in statements:
+        assert Decimal(line["grossAmount"])-Decimal(line["rollbackedAmount"])==Decimal(line["netAmount"])>=0
+    assert sum(Decimal(r["netAmount"]) for r in rows)==sum(Decimal(r["netAmount"]) for r in statements)==Decimal(totals["netAmount"])
     refund = call(25,ids=ids,body=dict(reason="test"))
     event = dict(orderNo=no,refundNo=refund["refundNo"],amount="29.90",result="SUCCESS")
     expect(29,400,40001,body=dict(event,amount="0.01"))

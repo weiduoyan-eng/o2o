@@ -10,6 +10,8 @@ import java.util.*;
 public class MockOrders {
     private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private final MockData data;
+    private final MockSettlement book;
+    private final Map<String,String> beforeRefund = new HashMap<>();
     private final Map<String, Map<String,Object>> orders = new LinkedHashMap<>();
     private final Map<String,String> owners = new HashMap<>();
     private final Map<String,String> payments = new HashMap<>();
@@ -23,6 +25,8 @@ public class MockOrders {
     }
 
     private void change(Map<String,Object> row, String status) {
+        if ("COMPLETED".equals(status)) book.settle(row.get("orderNo").toString(),
+                row.getOrDefault("warehouseId","1001").toString(),row.get("payAmount").toString(),now());
         var entry = new LinkedHashMap<String,Object>();
         entry.put("fromStatus",row.put("status", status));
         entry.put("toStatus",status);
@@ -49,10 +53,20 @@ public class MockOrders {
     private final Map<String,Long> dispatched = new HashMap<>();
     private final Map<String,Set<String>> escalations = new HashMap<>();
 
-    public MockOrders(MockData data, DeliveryPolicy policy) {
+    public MockOrders(MockData data, DeliveryPolicy policy, MockSettlement book) {
+        this.book=book;
         this.policy = policy;
         this.data = data;
         register(MockData.DEMO_ORDER_NO, data.orderDetail());
+        String pending = "O202612220000905";
+        var seed = data.orderDetail();
+        seed.put("orderNo",pending);
+        seed.put("status","REFUNDING");
+        orders.put(pending,seed);
+        owners.put(pending,"U202612220001");
+        refundIds.put(pending,"R202612220000905");
+        refundAmounts.put(pending,"29.90");
+        beforeRefund.put(pending,"COMPLETED");
         payments.put(MockData.DEMO_ORDER_NO, "P202612221000000001");
     }
 
@@ -257,7 +271,8 @@ public class MockOrders {
         if (!value.matches("[0-9]{1,8}[.][0-9]{2}") || new java.math.BigDecimal(value).signum() <= 0 ||
                 new java.math.BigDecimal(value).compareTo(new java.math.BigDecimal(detail(id).get("payAmount").toString())) > 0)
             throw new BizException(ErrorCode.INVALID_PARAMETER, "Invalid refund amount");
-        transition(id,"REFUNDING","WAIT_ACCEPT","COMPLETED");
+        beforeRefund.put(id,detail(id).get("status").toString());
+        transition(id,"REFUNDING","WAIT_ACCEPT","PICKING","WAIT_PICKUP","DELIVERING","COMPLETED");
         String number = MockData.DEMO_ORDER_NO.equals(id) ? "R20261222001" : "R" + UUID.randomUUID();
         refundIds.put(id,number);
         refundAmounts.put(id,value);
@@ -270,7 +285,10 @@ public class MockOrders {
         var row = find(id);
         if (!"REFUNDING".equals(row.get("status")))
             throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "No refund pending");
-        if (success) change(row,"REFUNDED");
+        if (success) {
+            book.reverse(id,number,amount);
+            change(row,"REFUNDED");
+        } else change(row,beforeRefund.get(id));
         return row.get("status").toString();
     }
 }

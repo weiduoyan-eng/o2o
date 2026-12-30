@@ -93,7 +93,7 @@ public class AdminDashboardService {
         settlement.put("WAREHOUSE", BigDecimal.ZERO);
         settlement.put("MARKET", BigDecimal.ZERO);
         settlement.put("HQ", BigDecimal.ZERO);
-        jdbc.query("SELECT party_type, SUM(CASE WHEN status = 'ROLLBACKED' THEN -amount ELSE amount END) AS amt "
+        jdbc.query("SELECT party_type, SUM(amount - reversed_amount) AS amt "
                         + "FROM t_settlement_ledger GROUP BY party_type",
                 rs -> {
                     BigDecimal amt = rs.getBigDecimal("amt");

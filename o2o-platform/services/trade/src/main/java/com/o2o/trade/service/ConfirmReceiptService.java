@@ -1,6 +1,6 @@
 package com.o2o.trade.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import com.o2o.common.SettlementMath;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.o2o.common.BizException;
 import com.o2o.common.ErrorCode;
@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -51,7 +50,7 @@ public class ConfirmReceiptService {
         List<OrderRow> rows = jdbc.query(
                 "SELECT o.order_no, o.user_id, o.warehouse_id, o.status, o.pay_amount, s.split_ratio_json "
                         + "FROM t_order o LEFT JOIN t_order_snapshot s ON s.order_no = o.order_no "
-                        + "WHERE o.order_no = ?",
+                        + "WHERE o.order_no = ? FOR UPDATE",
                 (rs, n) -> new OrderRow(rs.getString("order_no"), rs.getString("user_id"),
                         rs.getLong("warehouse_id"), rs.getString("status"),
                         rs.getBigDecimal("pay_amount"), rs.getString("split_ratio_json")),
@@ -98,7 +97,7 @@ public class ConfirmReceiptService {
         List<OrderRow> rows = jdbc.query(
                 "SELECT o.order_no, o.user_id, o.warehouse_id, o.status, o.pay_amount, s.split_ratio_json "
                         + "FROM t_order o LEFT JOIN t_order_snapshot s ON s.order_no = o.order_no "
-                        + "WHERE o.order_no = ?",
+                        + "WHERE o.order_no = ? FOR UPDATE",
                 (rs, n) -> new OrderRow(rs.getString("order_no"), rs.getString("user_id"),
                         rs.getLong("warehouse_id"), rs.getString("status"),
                         rs.getBigDecimal("pay_amount"), rs.getString("split_ratio_json")),
@@ -127,20 +126,20 @@ public class ConfirmReceiptService {
 
     private void settle(OrderRow order, String splitRatioJson, String operator, String remark) {
         String no = order.orderNo();
-        Map<String, BigDecimal> ratios = parseRatios(splitRatioJson);
+        Map<String, BigDecimal> ratios = SettlementMath.snapshot(objectMapper,splitRatioJson);
+        var payments = jdbc.queryForObject("SELECT SUM(amount) FROM t_payment WHERE order_no=? AND status='SUCCESS'",
+                BigDecimal.class,no);
+        if (payments==null || payments.compareTo(order.payAmount())!=0)
+            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION,"Payment and order amount mismatch");
+        var amounts = SettlementMath.allocate(order.payAmount(),ratios);
         LocalDateTime now = LocalDateTime.now();
         String period = now.format(PERIOD_FMT);
         List<Party> parties = List.of(
-                new Party("WAREHOUSE", "WH-" + order.warehouseId(), ratios.get("warehouse")),
-                new Party("MARKET", "MKT-001", ratios.get("market")),
-                new Party("HQ", "HQ-001", ratios.get("hq")));
-        BigDecimal allocated = BigDecimal.ZERO;
-        for (int i = 0; i < parties.size(); i++) {
-            Party p = parties.get(i);
-            BigDecimal amount = i == parties.size() - 1
-                    ? order.payAmount().subtract(allocated)
-                    : order.payAmount().multiply(p.ratio()).setScale(2, RoundingMode.HALF_UP);
-            allocated = allocated.add(amount);
+                new Party("WAREHOUSE", "WH-" + order.warehouseId(), ratios.get("WAREHOUSE")),
+                new Party("MARKET", "MKT-001", ratios.get("MARKET")),
+                new Party("HQ", "HQ-001", ratios.get("HQ")));
+        for (Party p : parties) {
+            BigDecimal amount = amounts.get(p.type());
             jdbc.update("INSERT INTO t_settlement_ledger (id, order_no, party_type, party_id, ratio, amount, "
                             + "status, period, created_at) VALUES (?, ?, ?, ?, ?, ?, 'LEDGERED', ?, ?)",
                     BusinessNumber.nextId(), no, p.type(), p.partyId(), p.ratio(), amount,
@@ -152,18 +151,6 @@ public class ConfirmReceiptService {
                     Timestamp.valueOf(now.plusHours(24)), Timestamp.valueOf(now));
         }
         statusLogRecorder.record(no, order.status(), "COMPLETED", operator, remark);
-    }
-
-    private Map<String, BigDecimal> parseRatios(String json) {
-        if (json == null || json.isBlank()) {
-            return Map.of("warehouse", new BigDecimal("0.20"),
-                    "market", new BigDecimal("0.05"), "hq", new BigDecimal("0.75"));
-        }
-        try {
-            return objectMapper.readValue(json, new TypeReference<Map<String, BigDecimal>>() {});
-        } catch (Exception e) {
-            throw new BizException(ErrorCode.INTERNAL_ERROR, "invalid split ratio snapshot");
-        }
     }
 
     private record OrderRow(String orderNo, String userId, long warehouseId, String status,

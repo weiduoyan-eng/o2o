@@ -1835,7 +1835,7 @@ async function handleSettlementSummary(scenario = null) {
     ssRaw.value = JSON.stringify(data, null, 2)
     if (data.code === 0) {
       const d = data.data
-      ssDone.value = `汇总 ${d.totalCount} 条流水 / ${d.orderCount} 笔订单，有效记账 ¥${d.ledgeredAmount}，冲销 ¥${d.rollbackedAmount}，净额 ¥${d.totalAmount}；按主体 ${d.byParty.length} 组、按账期 ${d.byPeriod.length} 组`
+      ssDone.value = `汇总 ${d.totalCount} 条流水 / ${d.orderCount} 笔订单，有效记账 ¥${d.ledgeredAmount}，冲销 ¥${d.rollbackedAmount}，净额 ¥${d.netAmount}，全库已核对 ${d.reconciliation.checkedOrders} 单，差异 ${d.reconciliation.mismatchCount} 单；按主体 ${d.byParty.length} 组、按账期 ${d.byPeriod.length} 组`
     } else {
       ssError.value = tipErrorMessage(data)
     }

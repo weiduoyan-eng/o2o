@@ -29,8 +29,7 @@ import java.util.Map;
 @Service
 public class ProfitShareService {
 
-    private static final Map<String, String> RATIO_KEY = Map.of(
-            "WAREHOUSE", "warehouse", "MARKET", "market", "HQ", "hq");
+    private final SettlementBook book;
     private static final List<String> SECONDARY_PARTIES = List.of("WAREHOUSE", "MARKET");
 
     private final JdbcTemplate jdbc;
@@ -38,7 +37,8 @@ public class ProfitShareService {
     private final StatusLogRecorder statusLogRecorder;
 
     public ProfitShareService(JdbcTemplate jdbc, ObjectMapper objectMapper,
-                              StatusLogRecorder statusLogRecorder) {
+                              StatusLogRecorder statusLogRecorder, SettlementBook book) {
+        this.book = book;
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.statusLogRecorder = statusLogRecorder;
@@ -67,7 +67,7 @@ public class ProfitShareService {
         }
 
         List<OrderRow> orders = jdbc.query(
-                "SELECT order_no, status, pay_amount FROM t_order WHERE order_no = ?",
+                "SELECT order_no, status, pay_amount FROM t_order WHERE order_no = ? FOR UPDATE",
                 (rs, n) -> new OrderRow(rs.getString("order_no"), rs.getString("status"),
                         rs.getBigDecimal("pay_amount")),
                 orderNo);
@@ -80,6 +80,8 @@ public class ProfitShareService {
                     "order is not completed for profit share: " + orderStatus);
         }
 
+        if (!"BALANCED".equals(book.check(orderNo)))
+            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION,"Settlement requires reconciliation");
         List<ShareRow> shares = loadShares(orderNo);
         if (shares.isEmpty()) {
             throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "no profit share schedule for order: " + orderNo);
@@ -136,66 +138,18 @@ public class ProfitShareService {
         String refundNo = trim(request.getRefundNo());
 
         List<RefundRow> refunds = jdbc.query(
-                "SELECT order_no, amount, status FROM t_refund WHERE refund_no = ?",
+                "SELECT order_no, amount, status FROM t_refund WHERE refund_no = ? FOR UPDATE",
                 (rs, n) -> new RefundRow(rs.getString("order_no"), rs.getBigDecimal("amount"),
                         rs.getString("status")),
                 refundNo);
         if (refunds.isEmpty() || !orderNo.equals(refunds.get(0).orderNo())) {
             throw new BizException(ErrorCode.NOT_FOUND, "refund not found for order: " + refundNo);
         }
-        Integer done = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM t_profit_share_rollback WHERE refund_no = ?", Integer.class, refundNo);
-        if (done != null && done > 0) {
-            return jdbc.queryForObject("SELECT rollback_no FROM t_refund WHERE refund_no = ?", String.class, refundNo);
-        }
-
-        List<ShareRow> shares = loadShares(orderNo);
-        List<ShareRow> active = shares.stream()
-                .filter(s -> "PENDING".equals(s.status()) || "SHARED".equals(s.status()))
-                .toList();
-        if (active.isEmpty()) {
-            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "No active shares");
-        }
-
-        if ("PROFIT_SHARE_ROLLBACK".equalsIgnoreCase(trim(failProvider))) {
-            throw new BizException(ErrorCode.THIRD_PARTY_UNAVAILABLE, "mock profit-share rollback provider unavailable");
-        }
-
-        Map<String, BigDecimal> ratios = loadRatios(orderNo);
-        BigDecimal refundAmount = refunds.get(0).amount();
-        BigDecimal allocated = BigDecimal.ZERO;
-        LocalDateTime now = LocalDateTime.now();
-        String firstRollbackNo = null;
-        for (int i = 0; i < active.size(); i++) {
-            ShareRow share = active.get(i);
-            BigDecimal ratio = ratios.getOrDefault(RATIO_KEY.getOrDefault(share.partyType(), ""), BigDecimal.ZERO);
-            BigDecimal amount = i == active.size() - 1
-                    ? refundAmount.subtract(allocated)
-                    : refundAmount.multiply(ratio).setScale(2, RoundingMode.HALF_UP);
-            if (amount.compareTo(BigDecimal.ZERO) <= 0) {
-                continue;
-            }
-            allocated = allocated.add(amount);
-            String rollbackNo = BusinessNumber.next("RB");
-            if (firstRollbackNo == null) {
-                firstRollbackNo = rollbackNo;
-            }
-            jdbc.update("INSERT INTO t_profit_share_rollback (id, rollback_no, share_no, order_no, refund_no, "
-                            + "party_type, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'ROLLBACKED', ?)",
-                    BusinessNumber.nextId(), rollbackNo, share.shareNo(), orderNo, refundNo,
-                    share.partyType(), amount, Timestamp.valueOf(now));
-            jdbc.update("UPDATE t_profit_share SET status = 'ROLLBACKED', rollback_no = ? WHERE id = ?",
-                    rollbackNo, share.id());
-            jdbc.update("UPDATE t_settlement_ledger SET status = 'ROLLBACKED' "
-                            + "WHERE order_no = ? AND party_type = ? AND status = 'LEDGERED'",
-                    orderNo, share.partyType());
-        }
-        if (firstRollbackNo != null) {
-            jdbc.update("UPDATE t_refund SET rollback_no = ? WHERE refund_no = ?", firstRollbackNo, refundNo);
-        }
-        statusLogRecorder.record(orderNo, "REFUNDING", "REFUNDED", "SYSTEM",
-                "V2 分账回退 " + firstRollbackNo + "（退款单 " + refundNo + "），按快照比例追回");
-        return firstRollbackNo;
+        if ("PROFIT_SHARE_ROLLBACK".equalsIgnoreCase(trim(failProvider)))
+            throw new BizException(ErrorCode.THIRD_PARTY_UNAVAILABLE);
+        String number = book.reverse(orderNo,refundNo);
+        if (number==null) throw new BizException(ErrorCode.INVALID_STATE_TRANSITION,"No ledger to reverse");
+        return number;
     }
 
     private ProfitShareExecuteResponse findExecutionByKey(String key) {
@@ -253,7 +207,7 @@ public class ProfitShareService {
 
     private List<ShareRow> loadShares(String orderNo) {
         return jdbc.query(
-                "SELECT p.id, p.share_no, p.party_type, p.amount, p.status, p.trigger_at, "
+                "SELECT p.id, p.share_no, p.party_type, p.amount-COALESCE(l.reversed_amount,0) AS amount, p.status, p.trigger_at, "
                         + "COALESCE(l.party_id, p.party_type) AS party_id "
                         + "FROM t_profit_share p "
                         + "LEFT JOIN t_settlement_ledger l ON l.order_no = p.order_no AND l.party_type = p.party_type "
@@ -262,20 +216,6 @@ public class ProfitShareService {
                         rs.getString("party_type"), rs.getBigDecimal("amount"), rs.getString("status"),
                         rs.getTimestamp("trigger_at"), rs.getString("party_id")),
                 orderNo);
-    }
-
-    private Map<String, BigDecimal> loadRatios(String orderNo) {
-        List<String> rows = jdbc.query("SELECT split_ratio_json FROM t_order_snapshot WHERE order_no = ?",
-                (rs, n) -> rs.getString("split_ratio_json"), orderNo);
-        if (rows.isEmpty() || isBlank(rows.get(0))) {
-            return Map.of("warehouse", new BigDecimal("0.20"),
-                    "market", new BigDecimal("0.05"), "hq", new BigDecimal("0.75"));
-        }
-        try {
-            return objectMapper.readValue(rows.get(0), new TypeReference<Map<String, BigDecimal>>() {});
-        } catch (Exception e) {
-            return Map.of();
-        }
     }
 
     private static String money(BigDecimal value) {

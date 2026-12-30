@@ -76,11 +76,11 @@ public class SettlementLedgerService {
 
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM t_settlement_ledger" + where, Long.class, args.toArray());
         long totalCount = total == null ? 0L : total;
-        int offset = (pageNo - 1) * size;
+        long offset = (long)(pageNo - 1) * size;
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(size);
         pageArgs.add(offset);
-        String sql = "SELECT order_no, party_type, party_id, ratio, amount, status, period, created_at "
+        String sql = "SELECT order_no, party_type, party_id, ratio, amount, reversed_amount, status, period, created_at "
                 + "FROM t_settlement_ledger" + where + " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?";
         List<LedgerItem> list = jdbc.query(sql, (rs, n) -> {
             Timestamp ts = rs.getTimestamp("created_at");
@@ -88,6 +88,7 @@ public class SettlementLedgerService {
             return new LedgerItem(rs.getString("order_no"), rs.getString("party_type"),
                     rs.getString("party_id"), ratio == null ? null : ratio.stripTrailingZeros(),
                     rs.getBigDecimal("amount").setScale(2).toPlainString(),
+                    rs.getBigDecimal("reversed_amount").setScale(2).toPlainString(),
                     rs.getString("status"), rs.getString("period"),
                     ts == null ? null : ts.toLocalDateTime().format(TIME_FMT));
         }, pageArgs.toArray());

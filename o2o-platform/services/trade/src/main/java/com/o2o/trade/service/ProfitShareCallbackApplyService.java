@@ -47,6 +47,10 @@ public class ProfitShareCallbackApplyService {
     private void applyShare(long logId, String shareNo, String orderNo, String result,
                             String receiversDigest, String rawJson) {
         ExecutionRow exec = findExecution(shareNo, orderNo);
+        if (exec == null && (shareNo == null || !shareNo.startsWith("SH"))) {
+            reject(logId,shareNo,orderNo,"SHARE_NOT_FOUND",rawJson,false);
+            return;
+        }
         String resolvedOrder = orderNo == null || orderNo.isEmpty()
                 ? (exec == null ? null : exec.orderNo()) : orderNo;
         if (exec != null && resolvedOrder != null && !resolvedOrder.equals(exec.orderNo())) {
@@ -59,11 +63,15 @@ public class ProfitShareCallbackApplyService {
             return;
         }
         String actualOrder = resolvedOrder == null ? active.get(0).orderNo() : resolvedOrder;
+        if (active.stream().anyMatch(row -> !actualOrder.equals(row.orderNo()))) {
+            reject(logId,shareNo,actualOrder,"ORDER_MISMATCH",rawJson,false);
+            return;
+        }
 
         if (!receiversDigest.isEmpty()) {
             BigDecimal expected = expectedReceiversAmount(exec, active);
             BigDecimal provided = sumReceivers(receiversDigest);
-            if (provided == null || expected.compareTo(provided) != 0) {
+            if (provided == null || expected.compareTo(provided) != 0 || !matchesExecution(exec,receiversDigest)) {
                 reject(logId, shareNo, actualOrder, "AMOUNT_MISMATCH", rawJson, false);
                 return;
             }
@@ -265,6 +273,20 @@ public class ProfitShareCallbackApplyService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
+    private boolean matchesExecution(ExecutionRow execution, String digest) {
+        if (execution == null) return true;
+        try {
+            var items = objectMapper.readValue(execution.receiversJson(),new TypeReference<List<ProfitShareReceiver>>() {});
+            var expected = new java.util.ArrayList<String>();
+            for (var receiver : items)
+                expected.add(receiver.getPartyType()+"|"+receiver.getMerchantId()+"|"+receiver.getAmount());
+            for (String entry : digest.split(",",-1)) if (!expected.remove(entry)) return false;
+            return expected.isEmpty();
+        } catch (Exception malformed) {
+            return false;
+        }
+    }
+
     private BigDecimal sumReceivers(String digest) {
         BigDecimal sum = BigDecimal.ZERO;
         String[] parts = digest.split(",");
@@ -274,8 +296,10 @@ public class ProfitShareCallbackApplyService {
                 return null;
             }
             try {
-                sum = sum.add(new BigDecimal(fields[2].trim()));
-            } catch (NumberFormatException e) {
+                var amount = new BigDecimal(fields[2].trim()).setScale(2,RoundingMode.UNNECESSARY);
+                if (amount.signum()<0) return null;
+                sum = sum.add(amount);
+            } catch (NumberFormatException | ArithmeticException e) {
                 return null;
             }
         }

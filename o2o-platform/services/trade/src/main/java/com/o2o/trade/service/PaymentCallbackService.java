@@ -60,8 +60,8 @@ public class PaymentCallbackService {
         }
         BigDecimal paidAmount;
         try {
-            paidAmount = new BigDecimal(amount).setScale(2, RoundingMode.HALF_UP);
-        } catch (NumberFormatException e) {
+            paidAmount = new BigDecimal(amount).setScale(2, RoundingMode.UNNECESSARY);
+        } catch (NumberFormatException | ArithmeticException e) {
             recordLog(null, payNo, orderNo, result, amount, sign, "IGNORED", "INVALID_AMOUNT", null, rawJson);
             throw new BizException(ErrorCode.INVALID_PARAMETER);
         }
@@ -110,7 +110,7 @@ public class PaymentCallbackService {
         }
         try {
             return new BigDecimal(amount.trim()).setScale(2, RoundingMode.HALF_UP);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException | ArithmeticException e) {
             return null;
         }
     }

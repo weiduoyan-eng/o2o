@@ -8,6 +8,12 @@ import java.util.List;
 public class SettlementSummaryResponse {
     private long totalCount;
     private String totalAmount;
+    private Reconciliation reconciliation;
+    public record Reconciliation(long checkedOrders, long mismatchCount, List<Issue> issues) {}
+    public record Issue(String orderNo, String result) {}
+    public Reconciliation getReconciliation() { return reconciliation; }
+    public void setReconciliation(Reconciliation value) { reconciliation=value; }
+    public String getNetAmount() { return ledgeredAmount; }
     private String ledgeredAmount;
     private String rollbackedAmount;
     private long orderCount;

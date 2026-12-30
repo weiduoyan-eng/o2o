@@ -99,6 +99,14 @@ class Sandbox:
                     INSERT INTO t_order VALUES('U-test');
                     SELECT MAX(u.id),MAX(r.id),MIN(o.user_id),MAX(o.user_id) FROM t_user u
                     CROSS JOIN t_referral r CROSS JOIN t_order o;""")=="8002\t9002\t8001\tU-test"
+        self.mysql("""USE p4_legacy;
+                    CREATE TABLE t_settlement_ledger(order_no VARCHAR(32),party_type VARCHAR(16),amount DECIMAL(10,2),status VARCHAR(16));
+                    CREATE TABLE t_profit_share_rollback(order_no VARCHAR(32),party_type VARCHAR(16),amount DECIMAL(10,2));
+                    INSERT INTO t_settlement_ledger VALUES('legacy','HQ',75.00,'ROLLBACKED');
+                    INSERT INTO t_profit_share_rollback VALUES('legacy','HQ',7.50);""")
+        upgrade = Path("infra/sql/upgrade-m04.sql").read_text(encoding="utf8")
+        self.mysql(upgrade.replace("USE o2o_platform;", "USE p4_legacy;"))
+        assert self.mysql("SELECT CONCAT(status,':',reversed_amount) FROM p4_legacy.t_settlement_ledger")=="LEDGERED:7.50"
         # Reuse development fixtures for the six orders referenced by the base delivery/log rows.
         sql = Path("services/trade/src/main/resources/schema-trade.sql").read_text(encoding="utf8")
         rows = re.findall(r"INSERT INTO (?:t_order|t_order_item|t_order_snapshot|t_payment|t_refund|t_settlement_ledger|t_profit_share) \(.*?;",sql,re.S)
@@ -214,6 +222,91 @@ def verify_dispatch(db, order_no):
     print("PASS M03 dual schedulers, call, tip, switch, alert and terminal guard",flush=True)
 
 
+def verify_settlements(db, order):
+    expect = p3.expect
+    def wait_result(no, expected):
+        for _ in range(80):
+            if db.query(f"SELECT result FROM t_settlement_check WHERE order_no='{no}'")==expected:
+                return
+            time.sleep(.15)
+        raise AssertionError(db.query("SELECT * FROM t_settlement_check"))
+
+    def deliver():
+        purchase = expect(20,200,0,body=dict(order,items=[dict(skuId="SKU-1003-01",qty=4)]))
+        assert purchase["payAmount"]=="100.00"
+        no = purchase["orderNo"]
+        payment = expect(23,200,0,ids=dict(orderNo=no))
+        expect(28,200,0,body=dict(payNo=payment["payNo"],orderNo=no,amount="100.00",result="SUCCESS"))
+        did = db.query(f"SELECT delivery_no FROM t_delivery WHERE order_no='{no}'")
+        for state in ("ACCEPTED","PICKED","DELIVERING"):
+            expect(34,200,0,body=dict(deliveryNo=did,status=state,occurredAt="2026-12-22 10:45:00"))
+        return no
+
+    no = deliver()
+    ids = dict(orderNo=no)
+    where = f"order_no='{no}'"
+    results = race(4,lambda target:expect(26,200,0,role="LOGIN",ids=ids,target=target))
+    assert all(r["ledgerCount"]==3 for r in results)
+    assert db.query(f"SELECT GROUP_CONCAT(amount ORDER BY party_type) FROM t_settlement_ledger WHERE {where}")=="75.00,5.00,20.00"
+    wait_result(no,"BALANCED")
+    db.query(f"UPDATE t_settlement_ledger SET amount=amount+0.01 WHERE {where} AND party_type='MARKET'")
+    wait_result(no,"AMOUNT_MISMATCH")
+    report = expect(36,200,0)["reconciliation"]
+    assert dict(orderNo=no,result="AMOUNT_MISMATCH") in report["issues"],report
+    db.query(f"UPDATE t_settlement_ledger SET amount=amount-0.01 WHERE {where} AND party_type='MARKET'")
+    wait_result(no,"BALANCED")
+    assert expect(36,200,0)["reconciliation"]["mismatchCount"]==0
+
+    # A malformed snapshot cannot leave an order completed or half posted.
+    no = deliver()
+    where = f"order_no='{no}'"
+    db.query(f"UPDATE t_order_snapshot SET split_ratio_json=JSON_OBJECT('warehouse',0.2,'market',0.1,'hq',0.8) WHERE {where}")
+    expect(26,409,40901,role="LOGIN",ids=dict(orderNo=no))
+    assert db.query(f"SELECT status FROM t_order WHERE {where}")=="DELIVERING"
+    assert db.query(f"SELECT COUNT(*) FROM t_settlement_ledger WHERE {where}")=="0"
+    db.query(f"UPDATE t_order_snapshot SET split_ratio_json=JSON_OBJECT('warehouse',0.3,'market',0.1,'hq',0.6) WHERE {where}")
+    expect(26,200,0,role="LOGIN",ids=dict(orderNo=no))
+    assert db.query(f"SELECT GROUP_CONCAT(amount ORDER BY party_type) FROM t_settlement_ledger WHERE {where}")=="60.00,10.00,30.00"
+    request = expect(25,200,0,ids=dict(orderNo=no),body=dict(reason="partial",amount="0.01"))
+    event = dict(orderNo=no,refundNo=request["refundNo"],amount="0.01",result="SUCCESS")
+    expect(29,200,0,body=event)
+    expect(29,200,0,body=event,target="trade2")
+    assert db.query(f"SELECT SUM(amount-reversed_amount) FROM t_settlement_ledger WHERE {where}")=="99.99"
+    assert db.query(f"SELECT COUNT(*) FROM t_profit_share_rollback WHERE {where}")=="1"
+    wait_result(no,"BALANCED")
+    verify_exports(db)
+    print("PASS M04 settlement concurrency, snapshot, reversal and automated reconciliation",flush=True)
+
+
+def verify_exports(db):
+    import csv
+    import io
+    from decimal import Decimal
+    from zipfile import ZipFile
+    from xml.etree import ElementTree
+    def export(period, fmt):
+        task=p3.expect(38,200,0,body=dict(period=period,format=fmt))["taskId"]
+        for _ in range(80):
+            payload = db.query(f"SELECT HEX(content) FROM t_export_task WHERE task_id='{task}' AND status='SUCCESS'")
+            if payload:
+                return bytes.fromhex(payload)
+            time.sleep(.15)
+        raise AssertionError(task)
+    period=db.query("SELECT period FROM t_settlement_ledger ORDER BY id DESC LIMIT 1")
+    lines=list(csv.reader(io.StringIO(export(period,"CSV").decode("utf-8-sig"))))[1:]
+    actual=p3.expect(37,200,0,query=dict(period=period))["list"]
+    assert {r[0]:r[9] for r in lines}=={r["statementNo"]:r["netAmount"] for r in actual}
+    assert all(Decimal(r[6])-Decimal(r[8])==Decimal(r[9]) for r in lines)
+    # Synthetic historical groups exist only in the disposable acceptance database.
+    groups=[f"({3000000+i},'TEST-{i}','WAREHOUSE','WH-TEST-{i}',0.20,1.00,'LEDGERED','2020-01')" for i in range(101)]
+    db.query("INSERT INTO t_settlement_ledger(id,order_no,party_type,party_id,ratio,amount,status,period) VALUES "+",".join(groups))
+    assert len(export("2020-01","CSV").decode("utf-8-sig").splitlines())==102
+    with ZipFile(io.BytesIO(export("2020-01","EXCEL"))) as book:
+        root=ElementTree.fromstring(book.read("xl/worksheets/sheet1.xml"))
+        assert len(root.findall(".//{*}row"))==102
+    print("PASS M04 exported net values and 101 groups in CSV/XLSX",flush=True)
+
+
 def verify_shared(db):
     expect = p3.expect
     loc = dict(lng=113.95,lat=22.54)
@@ -325,6 +418,7 @@ def verify_shared(db):
     expect(20,409,40903,body=dict(order,greetingCard="changed"),headers=retry,target="trade")
     assert count()==before and stock()==(available-11,locked+10)
     print("PASS Redis outage and cold restart replay",receipts,"receipts",flush=True)
+    verify_settlements(db,order)
 
 
 def matrix():

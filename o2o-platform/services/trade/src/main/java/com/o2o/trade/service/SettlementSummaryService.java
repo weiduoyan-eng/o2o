@@ -31,6 +31,7 @@ public class SettlementSummaryService {
         this.jdbc = jdbc;
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public SettlementSummaryResponse summary(String period, String partyType, String partyId, String status) {
         String p = clean(period);
         String type = clean(partyType);
@@ -68,18 +69,18 @@ public class SettlementSummaryService {
         Map<String, Agg> partyAgg = new LinkedHashMap<>();
         Map<String, Agg> periodAgg = new LinkedHashMap<>();
         Agg total = new Agg();
-        jdbc.query("SELECT party_type, period, status, COUNT(*) AS cnt, SUM(amount) AS amt "
+        jdbc.query("SELECT party_type, period, status, COUNT(*) AS cnt, SUM(amount) AS amt, SUM(reversed_amount) AS reversed "
                         + "FROM t_settlement_ledger" + where + " GROUP BY party_type, period, status",
                 rs -> {
                     String pt = rs.getString("party_type");
                     String pd = rs.getString("period");
-                    String s = rs.getString("status");
+                    BigDecimal reversed = rs.getBigDecimal("reversed");
                     long cnt = rs.getLong("cnt");
                     BigDecimal amt = rs.getBigDecimal("amt");
                     BigDecimal value = amt == null ? BigDecimal.ZERO : amt;
-                    total.add(cnt, value, s);
-                    partyAgg.computeIfAbsent(pt, k -> new Agg()).add(cnt, value, s);
-                    periodAgg.computeIfAbsent(pd, k -> new Agg()).add(cnt, value, s);
+                    total.add(cnt, value, reversed);
+                    partyAgg.computeIfAbsent(pt, k -> new Agg()).add(cnt, value, reversed);
+                    periodAgg.computeIfAbsent(pd, k -> new Agg()).add(cnt, value, reversed);
                 }, args.toArray());
 
         List<SettlementSummaryResponse.PartySummary> byParty = new ArrayList<>();
@@ -98,8 +99,13 @@ public class SettlementSummaryService {
                 .map(e -> new SettlementSummaryResponse.PeriodSummary(e.getKey(), e.getValue().count,
                         money(e.getValue().amount), money(e.getValue().ledgered), money(e.getValue().rollbacked)))
                 .toList();
-        return new SettlementSummaryResponse(total.count, money(total.amount), money(total.ledgered),
+        var response = new SettlementSummaryResponse(total.count, money(total.amount), money(total.ledgered),
                 money(total.rollbacked), orderCount == null ? 0L : orderCount, byParty, byPeriod);
+        var issues = jdbc.query("SELECT order_no,result FROM t_settlement_check WHERE result<>'BALANCED' ORDER BY order_no LIMIT 20",
+                (rs,n) -> new SettlementSummaryResponse.Issue(rs.getString(1),rs.getString(2)));
+        response.setReconciliation(jdbc.queryForObject("SELECT COUNT(*),COUNT(CASE WHEN result<>'BALANCED' THEN 1 END) FROM t_settlement_check",
+                (rs,n) -> new SettlementSummaryResponse.Reconciliation(rs.getLong(1),rs.getLong(2),issues)));
+        return response;
     }
 
     private static String money(BigDecimal value) {
@@ -128,14 +134,11 @@ public class SettlementSummaryService {
         BigDecimal ledgered = BigDecimal.ZERO;
         BigDecimal rollbacked = BigDecimal.ZERO;
 
-        void add(long cnt, BigDecimal amt, String status) {
+        void add(long cnt, BigDecimal amt, BigDecimal reversed) {
             count += cnt;
             amount = amount.add(amt);
-            if ("ROLLBACKED".equals(status)) {
-                rollbacked = rollbacked.add(amt);
-            } else {
-                ledgered = ledgered.add(amt);
-            }
+            rollbacked = rollbacked.add(reversed);
+            ledgered = ledgered.add(amt.subtract(reversed));
         }
     }
 }

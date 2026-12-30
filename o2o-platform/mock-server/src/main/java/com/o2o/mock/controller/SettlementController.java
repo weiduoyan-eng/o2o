@@ -4,6 +4,7 @@ import com.o2o.common.ApiResponse;
 import com.o2o.common.BizException;
 import com.o2o.common.ErrorCode;
 import com.o2o.mock.MockData;
+import com.o2o.mock.MockSettlement;
 import com.o2o.mock.Scenario;
 import com.o2o.mock.ScenarioHelper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,9 +19,11 @@ import java.util.Map;
 public class SettlementController {
 
     private final MockData data;
+    private final MockSettlement book;
     private final ScenarioHelper scenario;
 
-    public SettlementController(MockData data, ScenarioHelper scenario) {
+    public SettlementController(MockData data, ScenarioHelper scenario, MockSettlement book) {
+        this.book=book;
         this.data = data;
         this.scenario = scenario;
     }
@@ -29,22 +32,19 @@ public class SettlementController {
     public ApiResponse<Map<String, Object>> ledger(
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "20") Integer pageSize,
-            @RequestParam(required = false) String partyType,
-            @RequestParam(required = false) String partyId,
-            @RequestParam(required = false) String periodStart,
-            @RequestParam(required = false) String periodEnd) {
-        return ApiResponse.ok(data.example("getV1SettlementsLedger"));
+            @RequestParam Map<String,String> query) {
+        return ApiResponse.ok(book.ledger(query,page,pageSize));
     }
 
     @GetMapping("/api/v1/settlements/summary")
-    public ApiResponse<Map<String, Object>> summary() {
-        return ApiResponse.ok(data.example("getV1SettlementsSummary"));
+    public ApiResponse<Map<String,Object>> summary(@RequestParam Map<String,String> query) {
+        return ApiResponse.ok(book.summary(query));
     }
 
     @GetMapping("/api/v1/settlements/statements")
-    public ApiResponse<Map<String, Object>> statements(@RequestParam(required = false) String period,
-                                                        @RequestParam(required = false) String partyId) {
-        return ApiResponse.ok(data.example("getV1SettlementsStatements"));
+    public ApiResponse<Map<String,Object>> statements(@RequestParam Map<String,String> query,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int pageSize) {
+        return ApiResponse.ok(book.statements(query,page,pageSize));
     }
 
     @PostMapping("/api/v1/settlements/statements/export")
@@ -63,8 +63,7 @@ public class SettlementController {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "orderNo is required");
         }
         var result = data.example("postV2ProfitShareExecute");
-        result.put("orderNo",body.get("orderNo"));
-        return ApiResponse.ok(result);
+        return ApiResponse.ok(book.execute(body.get("orderNo").toString(),result));
     }
 
     @PostMapping("/api/v2/profit-share/rollback")
@@ -75,7 +74,7 @@ public class SettlementController {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "orderNo and refundNo are required");
         }
         return ApiResponse.ok(Map.of(
-                "rollbackNo", "PSR-20261222001",
+                "rollbackNo", book.rollback(body.get("orderNo").toString(),body.get("refundNo").toString()),
                 "orderNo", body.get("orderNo"),
                 "status", "ROLLBACKED"
         ));

@@ -312,7 +312,15 @@ CREATE TABLE IF NOT EXISTS t_delivery_escalation_log (
 -- ------------------------------------------------------------
 -- 14. 清分记账流水（MVP：20:5:75）
 -- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS t_settlement_check (
+  order_no VARCHAR(32) PRIMARY KEY,
+  result VARCHAR(32) NOT NULL,
+  checked_at DATETIME NOT NULL,
+  KEY idx_check_result (result,order_no)
+);
+
 CREATE TABLE IF NOT EXISTS t_settlement_ledger (
+  reversed_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   id         BIGINT PRIMARY KEY,
   order_no   VARCHAR(32) NOT NULL,
   party_type VARCHAR(16) NOT NULL COMMENT 'WAREHOUSE/MARKET/HQ',

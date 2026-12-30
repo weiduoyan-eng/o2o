@@ -9,7 +9,7 @@ b,a{color:#07665d}code,pre{font:14px/1.6 Consolas,monospace}pre{background:#1024
 input{width:100%;box-sizing:border-box;padding:14px;border:1px solid #b3c7da;border-radius:8px}
 nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 </style><main><small>同城闪送 O2O　/　开发与联调</small>
-<h1>接口手册 · 1.3.0</h1>
+<h1>接口手册 · 1.4.0</h1>
 <p>本地 Mock 使用 <code>http://127.0.0.1:8080</code>。下载 <a href="openapi.yaml">OpenAPI 契约</a>。下方按业务域列出所有操作，展开可查字段、约束和请求响应样例。样例中的编号和日期仅用于说明。</p>
 <details open><summary><b>1.2 迁移与调用顺序</b></summary>
 <p>登录获取 token，受保护操作使用 Authorization 请求头，值为 Bearer 加空格和 token。角色以每个操作声明为准。后台使用本地 /mock/token?role=HQ 获取测试令牌。Mock 只在隔离环境使用。</p>
@@ -5269,7 +5269,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 </section>
 <section><h2>清分与分账</h2>
 <details class="api"><summary><b>GET</b> <code>/api/v1/settlements/ledger</code>　清分流水明细（20:5:75，按订单快照比例）</summary>
-<p>getV1SettlementsLedger · HQ</p>允许角色为 HQ。
+<p>getV1SettlementsLedger · HQ</p>HQ 查询。amount 为原始记账，rollbackedAmount 为已冲正金额，netAmount 为两者之差。分仓和市场部按快照比例四舍五入到分，总部承接尾差。
 参数<pre>[
   {
     &quot;name&quot;: &quot;page&quot;,
@@ -5338,6 +5338,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         &quot;partyId&quot;: &quot;HQ-001&quot;,
         &quot;ratio&quot;: 0.75,
         &quot;amount&quot;: &quot;22.42&quot;,
+        &quot;netAmount&quot;: &quot;22.42&quot;,
+        &quot;rollbackedAmount&quot;: &quot;0.00&quot;,
         &quot;status&quot;: &quot;LEDGERED&quot;,
         &quot;period&quot;: &quot;2026-12&quot;,
         &quot;createdAt&quot;: &quot;2026-12-30 10:18:54&quot;
@@ -5348,6 +5350,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         &quot;partyId&quot;: &quot;MKT-001&quot;,
         &quot;ratio&quot;: 0.05,
         &quot;amount&quot;: &quot;1.50&quot;,
+        &quot;netAmount&quot;: &quot;1.50&quot;,
+        &quot;rollbackedAmount&quot;: &quot;0.00&quot;,
         &quot;status&quot;: &quot;LEDGERED&quot;,
         &quot;period&quot;: &quot;2026-12&quot;,
         &quot;createdAt&quot;: &quot;2026-12-30 10:18:54&quot;
@@ -5358,6 +5362,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         &quot;partyId&quot;: &quot;WH-1001&quot;,
         &quot;ratio&quot;: 0.2,
         &quot;amount&quot;: &quot;5.98&quot;,
+        &quot;netAmount&quot;: &quot;5.98&quot;,
+        &quot;rollbackedAmount&quot;: &quot;0.00&quot;,
         &quot;status&quot;: &quot;LEDGERED&quot;,
         &quot;period&quot;: &quot;2026-12&quot;,
         &quot;createdAt&quot;: &quot;2026-12-30 10:18:54&quot;
@@ -5368,6 +5374,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         &quot;partyId&quot;: &quot;HQ-001&quot;,
         &quot;ratio&quot;: 0.75,
         &quot;amount&quot;: &quot;22.42&quot;,
+        &quot;netAmount&quot;: &quot;22.42&quot;,
+        &quot;rollbackedAmount&quot;: &quot;0.00&quot;,
         &quot;status&quot;: &quot;LEDGERED&quot;,
         &quot;period&quot;: &quot;2026-12&quot;,
         &quot;createdAt&quot;: &quot;2026-12-22 11:10:00&quot;
@@ -5378,6 +5386,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         &quot;partyId&quot;: &quot;MKT-001&quot;,
         &quot;ratio&quot;: 0.05,
         &quot;amount&quot;: &quot;1.50&quot;,
+        &quot;netAmount&quot;: &quot;1.50&quot;,
+        &quot;rollbackedAmount&quot;: &quot;0.00&quot;,
         &quot;status&quot;: &quot;LEDGERED&quot;,
         &quot;period&quot;: &quot;2026-12&quot;,
         &quot;createdAt&quot;: &quot;2026-12-22 11:10:00&quot;
@@ -5388,6 +5398,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         &quot;partyId&quot;: &quot;WH-1001&quot;,
         &quot;ratio&quot;: 0.2,
         &quot;amount&quot;: &quot;5.98&quot;,
+        &quot;netAmount&quot;: &quot;5.98&quot;,
+        &quot;rollbackedAmount&quot;: &quot;0.00&quot;,
         &quot;status&quot;: &quot;LEDGERED&quot;,
         &quot;period&quot;: &quot;2026-12&quot;,
         &quot;createdAt&quot;: &quot;2026-12-22 11:10:00&quot;
@@ -5440,6 +5452,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                   &quot;items&quot;: {
                     &quot;type&quot;: &quot;object&quot;,
                     &quot;properties&quot;: {
+                      &quot;netAmount&quot;: {
+                        &quot;type&quot;: &quot;string&quot;
+                      },
+                      &quot;rollbackedAmount&quot;: {
+                        &quot;type&quot;: &quot;string&quot;
+                      },
                       &quot;orderNo&quot;: {
                         &quot;type&quot;: &quot;string&quot;
                       },
@@ -5495,6 +5513,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
                       &quot;partyId&quot;,
                       &quot;ratio&quot;,
                       &quot;amount&quot;,
+                      &quot;netAmount&quot;,
+                      &quot;rollbackedAmount&quot;,
                       &quot;status&quot;,
                       &quot;period&quot;,
                       &quot;createdAt&quot;
@@ -5537,7 +5557,49 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 }</pre></details>
 <ul><li>400 · 参数错误 40001 / 回调验签失败 40002</li><li>401 · 登录失效 40101</li><li>404 · 资源或可用仓不存在 40401</li><li>409 · 状态冲突 40901 / 缺货 40902 / 幂等冲突 40903 / 已绑定 40904</li><li>500 · 内部异常 50001</li><li>503 · 三方不可用 50002 / 超时 50003</li><li>403 · 角色不足 40301</li></ul></details>
 <details class="api"><summary><b>GET</b> <code>/api/v1/settlements/summary</code>　清分汇总统计</summary>
-<p>getV1SettlementsSummary · HQ</p>允许角色为 HQ。
+<p>getV1SettlementsSummary · HQ</p>HQ 查询。totalAmount 为原值，ledgeredAmount 和 netAmount 为扣除冲正后的净值。reconciliation 为全库最近一次逐单内部对账结果，不受汇总筛选条件影响，最多列出 20 条差异。未检查的订单不计入 checkedOrders。
+参数<pre>[
+  {
+    &quot;name&quot;: &quot;period&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;example&quot;: &quot;2026-12&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;partyType&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;WAREHOUSE&quot;,
+        &quot;MARKET&quot;,
+        &quot;HQ&quot;
+      ]
+    }
+  },
+  {
+    &quot;name&quot;: &quot;partyId&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;
+    }
+  },
+  {
+    &quot;name&quot;: &quot;status&quot;,
+    &quot;in&quot;: &quot;query&quot;,
+    &quot;schema&quot;: {
+      &quot;type&quot;: &quot;string&quot;,
+      &quot;enum&quot;: [
+        &quot;LEDGERED&quot;,
+        &quot;SHARING&quot;,
+        &quot;SHARED&quot;,
+        &quot;ROLLBACKED&quot;
+      ]
+    }
+  }
+]</pre>
 成功响应<pre>{
   &quot;code&quot;: 0,
   &quot;message&quot;: &quot;OK&quot;,
@@ -5545,6 +5607,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
   &quot;data&quot;: {
     &quot;totalCount&quot;: 6,
     &quot;totalAmount&quot;: &quot;59.80&quot;,
+    &quot;netAmount&quot;: &quot;59.80&quot;,
+    &quot;reconciliation&quot;: {
+      &quot;checkedOrders&quot;: 2,
+      &quot;mismatchCount&quot;: 0,
+      &quot;issues&quot;: []
+    },
     &quot;ledgeredAmount&quot;: &quot;59.80&quot;,
     &quot;rollbackedAmount&quot;: &quot;0.00&quot;,
     &quot;orderCount&quot;: 2,
@@ -5621,6 +5689,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
         &quot;data&quot;: {
           &quot;type&quot;: &quot;object&quot;,
           &quot;required&quot;: [
+            &quot;netAmount&quot;,
+            &quot;reconciliation&quot;,
             &quot;totalAmount&quot;,
             &quot;warehouse&quot;,
             &quot;market&quot;,
@@ -5634,6 +5704,46 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
             &quot;byPeriod&quot;
           ],
           &quot;properties&quot;: {
+            &quot;netAmount&quot;: {
+              &quot;type&quot;: &quot;string&quot;
+            },
+            &quot;reconciliation&quot;: {
+              &quot;type&quot;: &quot;object&quot;,
+              &quot;required&quot;: [
+                &quot;checkedOrders&quot;,
+                &quot;mismatchCount&quot;,
+                &quot;issues&quot;
+              ],
+              &quot;properties&quot;: {
+                &quot;checkedOrders&quot;: {
+                  &quot;type&quot;: &quot;integer&quot;,
+                  &quot;minimum&quot;: 0
+                },
+                &quot;mismatchCount&quot;: {
+                  &quot;type&quot;: &quot;integer&quot;,
+                  &quot;minimum&quot;: 0
+                },
+                &quot;issues&quot;: {
+                  &quot;type&quot;: &quot;array&quot;,
+                  &quot;maxItems&quot;: 20,
+                  &quot;items&quot;: {
+                    &quot;type&quot;: &quot;object&quot;,
+                    &quot;required&quot;: [
+                      &quot;orderNo&quot;,
+                      &quot;result&quot;
+                    ],
+                    &quot;properties&quot;: {
+                      &quot;orderNo&quot;: {
+                        &quot;type&quot;: &quot;string&quot;
+                      },
+                      &quot;result&quot;: {
+                        &quot;type&quot;: &quot;string&quot;
+                      }
+                    }
+                  }
+                }
+              }
+            },
             &quot;totalAmount&quot;: {
               &quot;type&quot;: &quot;string&quot;
             },
@@ -5729,7 +5839,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 }</pre></details>
 <ul><li>400 · 参数错误 40001 / 回调验签失败 40002</li><li>401 · 登录失效 40101</li><li>404 · 资源或可用仓不存在 40401</li><li>409 · 状态冲突 40901 / 缺货 40902 / 幂等冲突 40903 / 已绑定 40904</li><li>500 · 内部异常 50001</li><li>503 · 三方不可用 50002 / 超时 50003</li><li>403 · 角色不足 40301</li></ul></details>
 <details class="api"><summary><b>GET</b> <code>/api/v1/settlements/statements</code>　多方对账单列表</summary>
-<p>getV1SettlementsStatements · HQ</p>允许角色为 HQ。
+<p>getV1SettlementsStatements · HQ</p>HQ 查询。净值为 grossAmount 减 rollbackedAmount，退款只扣一次，导出使用同一口径。
 参数<pre>[
   {
     &quot;name&quot;: &quot;period&quot;,
@@ -6084,7 +6194,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
   }
 ]</pre>
 请求样例<pre>{
-  &quot;orderNo&quot;: &quot;O202612221000000001&quot;
+  &quot;orderNo&quot;: &quot;O202612220000903&quot;
 }</pre><details><summary>请求字段</summary><pre>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;required&quot;: [
@@ -6107,12 +6217,12 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
     &quot;receivers&quot;: [
       {
         &quot;partyType&quot;: &quot;WAREHOUSE&quot;,
-        &quot;merchantId&quot;: &quot;MCH-WAREHOUSE&quot;,
+        &quot;merchantId&quot;: &quot;MCH-WH-1001&quot;,
         &quot;amount&quot;: &quot;5.98&quot;
       },
       {
         &quot;partyType&quot;: &quot;MARKET&quot;,
-        &quot;merchantId&quot;: &quot;MCH-MARKET&quot;,
+        &quot;merchantId&quot;: &quot;MCH-MKT-001&quot;,
         &quot;amount&quot;: &quot;1.50&quot;
       }
     ],
@@ -6203,7 +6313,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 }</pre></details>
 <ul><li>400 · 参数错误 40001 / 回调验签失败 40002</li><li>401 · 登录失效 40101</li><li>404 · 资源或可用仓不存在 40401</li><li>409 · 状态冲突 40901 / 缺货 40902 / 幂等冲突 40903 / 已绑定 40904</li><li>500 · 内部异常 50001</li><li>503 · 三方不可用 50002 / 超时 50003</li><li>403 · 角色不足 40301</li></ul></details>
 <details class="api"><summary><b>POST</b> <code>/api/v2/profit-share/rollback</code>　V2 退款时自动分账回退</summary>
-<p>postV2ProfitShareRollback · HQ</p>允许角色为 HQ。
+<p>postV2ProfitShareRollback · HQ</p>仅在退款成功后按退款单号冲正。已冲正返回原回退单号，退款未成功或无已清分流水返回 40901。
 参数<pre>[
   {
     &quot;name&quot;: &quot;Idempotency-Key&quot;,
@@ -6217,8 +6327,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
   }
 ]</pre>
 请求样例<pre>{
-  &quot;orderNo&quot;: &quot;O202612221000000001&quot;,
-  &quot;refundNo&quot;: &quot;demo&quot;
+  &quot;orderNo&quot;: &quot;O202612220000905&quot;,
+  &quot;refundNo&quot;: &quot;R202612220000905&quot;
 }</pre><details><summary>请求字段</summary><pre>{
   &quot;type&quot;: &quot;object&quot;,
   &quot;required&quot;: [
@@ -6240,7 +6350,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
   &quot;traceId&quot;: &quot;demo-trace&quot;,
   &quot;data&quot;: {
     &quot;status&quot;: &quot;ROLLBACKED&quot;,
-    &quot;orderNo&quot;: &quot;O202612221000000001&quot;,
+    &quot;orderNo&quot;: &quot;O202612220000905&quot;,
     &quot;rollbackNo&quot;: &quot;PSR-20261222001&quot;
   }
 }</pre><details><summary>响应字段</summary><pre>{
@@ -6323,8 +6433,8 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
   }
 ]</pre>
 请求样例<pre>{
-  &quot;shareNo&quot;: &quot;demo&quot;,
-  &quot;orderNo&quot;: &quot;O202612221000000001&quot;,
+  &quot;shareNo&quot;: &quot;PS-20261230000001&quot;,
+  &quot;orderNo&quot;: &quot;O202612220000903&quot;,
   &quot;result&quot;: &quot;SUCCESS&quot;
 }</pre><details><summary>请求字段</summary><pre>{
   &quot;type&quot;: &quot;object&quot;,

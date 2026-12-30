@@ -169,8 +169,7 @@ public class StatementExportService {
     }
 
     private StatementPageLike statementPage(String period, String partyId) {
-        var page = statementService.query(period, partyId, 1, 100);
-        return new StatementPageLike(page.getList());
+        return new StatementPageLike(statementService.all(period,partyId));
     }
 
     private record StatementPageLike(List<StatementItem> items) {}

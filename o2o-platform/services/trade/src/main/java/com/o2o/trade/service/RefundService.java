@@ -55,7 +55,7 @@ public class RefundService {
         String evidenceJson = toJson(evidence);
 
         List<OrderRow> orders = jdbc.query(
-                "SELECT status, pay_amount FROM t_order WHERE order_no = ? AND user_id = ?",
+                "SELECT status, pay_amount FROM t_order WHERE order_no = ? AND user_id = ? FOR UPDATE",
                 (rs, n) -> new OrderRow(rs.getString("status"), rs.getBigDecimal("pay_amount")),
                 no, userId);
         if (orders.isEmpty()) {

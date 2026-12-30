@@ -34,6 +34,12 @@ public class SettlementStatementService {
         if (pageNo < 1 || size < 1 || size > 100) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "page >= 1 and 1 <= pageSize <= 100");
         }
+        List<StatementItem> all = all(period,partyId);
+        int from = (int)Math.min((long)(pageNo-1)*size,all.size());
+        return new StatementPageResponse(all.size(), all.subList(from, Math.min(from+size,all.size())));
+    }
+
+    public List<StatementItem> all(String period, String partyId) {
         String p = clean(period);
         String id = clean(partyId);
         if (!p.isEmpty() && !isValidPeriod(p)) {
@@ -54,7 +60,7 @@ public class SettlementStatementService {
         List<StatementItem> all = jdbc.query(
                 "SELECT period, party_type, party_id, COUNT(*) AS item_count, COUNT(DISTINCT order_no) AS order_count, "
                         + "SUM(amount) AS gross_amount, "
-                        + "SUM(CASE WHEN status = 'ROLLBACKED' THEN amount ELSE 0 END) AS rollbacked_amount "
+                        + "SUM(reversed_amount) AS rollbacked_amount "
                         + "FROM t_settlement_ledger" + where
                         + " GROUP BY period, party_type, party_id",
                 (rs, n) -> {
@@ -64,7 +70,7 @@ public class SettlementStatementService {
                     BigDecimal gross = nullToZero(rs.getBigDecimal("gross_amount"));
                     BigDecimal rollbacked = nullToZero(rs.getBigDecimal("rollbacked_amount"));
                     BigDecimal ledgered = gross.subtract(rollbacked);
-                    BigDecimal net = ledgered.subtract(rollbacked);
+                    BigDecimal net = ledgered;
                     String statementNo = "ST-" + pd.replace("-", "") + "-" + pid;
                     return new StatementItem(statementNo, pd, type, pid,
                             rs.getLong("order_count"), rs.getLong("item_count"),
@@ -75,10 +81,7 @@ public class SettlementStatementService {
                 .comparing(StatementItem::getPeriod).reversed()
                 .thenComparingInt(s -> PARTY_ORDER.indexOf(s.getPartyType()))
                 .thenComparing(StatementItem::getPartyId));
-        long total = all.size();
-        int from = Math.min((pageNo - 1) * size, all.size());
-        int to = Math.min(from + size, all.size());
-        return new StatementPageResponse(total, all.subList(from, to));
+        return all;
     }
 
     private static BigDecimal nullToZero(BigDecimal value) {

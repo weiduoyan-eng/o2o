@@ -137,7 +137,7 @@ def exercise():
             for options in (dict(omit="X-Sign"), dict(omit="X-Timestamp"), dict(offset=-301),
                             dict(headers={"X-Sign":"invalid"})):
                 call(method, path, status=400, code=40002, **options)
-        if path.startswith(orders + "/{") or "/callbacks/" in path or path == "/api/v1/deliveries" or path.endswith("/escalate"):
+        if path.startswith(orders + "/{") or "/callbacks/" in path or path == "/api/v1/deliveries" or path.endswith(("/escalate","/rollback")):
             continue
         call(method, path)
     order = ops["POST", orders]["requestBody"]["content"]["application/json"]["example"]
@@ -194,6 +194,7 @@ def exercise():
     call("POST",refund,payload=dict(orderNo="O202612221000000001",refundNo="R20261222001",
          result="SUCCESS",amount="0.01"),status=400,code=40001)
     assert call("POST",refund) == call("POST",refund)
+    call("POST","/api/v2/profit-share/rollback",payload=dict(orderNo="O202612221000000001",refundNo=refund_info["refundNo"]))
     assert call("GET",detail)["status"] == "REFUNDED"
     profit = "/api/v2/callbacks/profit-share"
     assert call("POST",profit) == call("POST",profit)

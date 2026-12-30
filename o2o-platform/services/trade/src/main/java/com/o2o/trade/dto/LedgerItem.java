@@ -11,17 +11,21 @@ public class LedgerItem {
     private String partyId;
     private BigDecimal ratio;
     private String amount;
+    private String rollbackedAmount;
+    public String getRollbackedAmount() { return rollbackedAmount; }
+    public String getNetAmount() { return new BigDecimal(amount).subtract(new BigDecimal(rollbackedAmount)).toPlainString(); }
     private String status;
     private String period;
     private String createdAt;
 
     public LedgerItem(String orderNo, String partyType, String partyId, BigDecimal ratio,
-                      String amount, String status, String period, String createdAt) {
+                      String amount, String rollbackedAmount, String status, String period, String createdAt) {
         this.orderNo = orderNo;
         this.partyType = partyType;
         this.partyId = partyId;
         this.ratio = ratio;
         this.amount = amount;
+        this.rollbackedAmount = rollbackedAmount;
         this.status = status;
         this.period = period;
         this.createdAt = createdAt;
