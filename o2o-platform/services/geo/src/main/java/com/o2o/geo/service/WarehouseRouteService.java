@@ -37,9 +37,9 @@ public class WarehouseRouteService {
     }
 
     public RouteResponse route(BigDecimal lng, BigDecimal lat, String skuIds) {
-        List<String> requested = Arrays.stream(skuIds.split(","))
+        List<String> requested = Arrays.stream((skuIds == null ? "" : skuIds).split(","))
                 .map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
-        if (requested.isEmpty()) {
+        if (skuIds != null && requested.isEmpty()) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "skuIds is required");
         }
 
@@ -50,7 +50,7 @@ public class WarehouseRouteService {
                         rs.getBigDecimal("lng"), rs.getBigDecimal("lat"),
                         rs.getInt("radius"), rs.getString("business_hours")));
 
-        LocalTime now = LocalTime.now();
+        LocalTime now = LocalTime.now(java.time.ZoneId.of("Asia/Shanghai"));
         List<Candidate> candidates = new ArrayList<>();
 
         for (Warehouse w : warehouses) {
@@ -81,7 +81,7 @@ public class WarehouseRouteService {
             jdbc.query("SELECT sku_id, available FROM t_inventory WHERE warehouse_id = ? AND available > 0",
                     (RowCallbackHandler) rs -> stock.put(rs.getString("sku_id"), rs.getInt("available")),
                     w.id());
-            if (!stock.keySet().containsAll(requested)) {
+            if (stock.isEmpty() || !stock.keySet().containsAll(requested)) {
                 continue;
             }
 

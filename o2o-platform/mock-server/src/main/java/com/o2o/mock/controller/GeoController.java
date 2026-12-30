@@ -43,10 +43,7 @@ public class GeoController {
                                                    HttpServletRequest request) {
         scenario.check(request, Scenario.NO_AVAILABLE_WAREHOUSE, Scenario.TIMEOUT, Scenario.BIZ_ERROR);
         requireLocation(lng, lat);
-        if (skuIds == null || skuIds.isBlank()) {
-            throw new BizException(ErrorCode.INVALID_PARAMETER, "skuIds is required");
-        }
-        return ApiResponse.ok(data.routeData());
+        return ApiResponse.ok(data.storefrontRoute(lng,lat,skuIds));
     }
 
     @GetMapping("/warehouses/nearby")

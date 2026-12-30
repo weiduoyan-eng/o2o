@@ -33,7 +33,9 @@ public class ProductController {
         if (position == null || position.isBlank()) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "position is required");
         }
-        return ApiResponse.ok(data.banners());
+        return ApiResponse.ok("HOME_MIDDLE".equals(position) ?
+                List.of(Map.of("id","6003","title","满29元免同城配送费",
+                        "imageUrl","https://cdn.example.com/banner/mid-1.jpg","link","/pages/cart/cart")) : data.banners());
     }
 
     @GetMapping("/products")
@@ -43,9 +45,9 @@ public class ProductController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String categoryId,
             @RequestParam(required = false) String warehouseId,
-            @RequestParam(required = false) Double minPrice,
-            @RequestParam(required = false) Double maxPrice) {
-        return ApiResponse.ok(data.products());
+            @RequestParam(required = false) java.math.BigDecimal minPrice,
+            @RequestParam(required = false) java.math.BigDecimal maxPrice) {
+        return ApiResponse.ok(data.storefront(page,pageSize,keyword,categoryId,warehouseId,minPrice,maxPrice));
     }
 
     @GetMapping("/products/{id}")

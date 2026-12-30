@@ -52,7 +52,7 @@ public class ProductService {
 
         List<Object> queryArgs = new ArrayList<>(args);
         queryArgs.add(pageSize);
-        queryArgs.add((page - 1) * pageSize);
+        queryArgs.add((long)(page - 1) * pageSize);
         List<ProductListResponse.ProductItem> list = jdbc.query(
                 "SELECT p.spu_id, p.title, p.price, p.original_price, p.cover_url, p.shelf_code,"
                         + " p.is_bundle, COALESCE(stock.available, 0) AS stock_available"
@@ -72,7 +72,7 @@ public class ProductService {
     }
 
     private String buildStockJoin(Long warehouse, List<Object> args) {
-        String filter = warehouse == null ? "" : " WHERE i.warehouse_id = ?";
+        String filter = " WHERE s.status = 'ON_SALE'" + (warehouse == null ? "" : " AND i.warehouse_id = ?");
         if (warehouse != null) args.add(warehouse);
         return "SELECT s.spu_id, SUM(i.available) AS available FROM t_sku s"
                 + " JOIN t_inventory i ON i.sku_id = s.sku_id" + filter
@@ -83,8 +83,8 @@ public class ProductService {
                               BigDecimal minPrice, BigDecimal maxPrice, List<Object> args) {
         StringBuilder where = new StringBuilder(" WHERE p.status = 'ON_SALE' AND p.deleted = 0");
         if (keyword != null && !keyword.isBlank()) {
-            String pattern = "%" + keyword.trim() + "%";
-            where.append(" AND (p.title LIKE ? OR p.spu_id LIKE ? OR p.shelf_code LIKE ?)");
+            String pattern = "%" + keyword.trim().replace("!","!!").replace("%","!%").replace("_","!_") + "%";
+            where.append(" AND (LOWER(p.title) LIKE LOWER(?) ESCAPE '!' OR LOWER(p.spu_id) LIKE LOWER(?) ESCAPE '!' OR LOWER(p.shelf_code) LIKE LOWER(?) ESCAPE '!')");
             args.add(pattern);
             args.add(pattern);
             args.add(pattern);

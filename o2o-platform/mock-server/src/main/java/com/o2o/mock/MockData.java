@@ -147,6 +147,55 @@ public class MockData {
         return map("total", list.size(), "list", list);
     }
 
+    public Map<String,Object> storefront(int page,int size,String keyword,String category,String warehouse,
+                                          java.math.BigDecimal min,java.math.BigDecimal max) {
+        if (min!=null && max!=null && min.compareTo(max)>0)
+            throw new BizException(ErrorCode.INVALID_PARAMETER);
+        if (warehouse!=null && !warehouse.isBlank() && !warehouse.matches("[0-9]+"))
+            throw new BizException(ErrorCode.INVALID_PARAMETER);
+        var rows = catalog().stream().filter(row -> {
+            String id=row.get("spuId").toString();
+            var price=new java.math.BigDecimal(row.get("price").toString());
+            String term=keyword==null ? "" : keyword.strip().toLowerCase(java.util.Locale.ROOT);
+            return (warehouse==null || warehouse.isBlank() || stocked(warehouse,id))
+                    && (category==null || category.isBlank() || category.equals(switch(id) {
+                        case "SPU-1001" -> "CAT-FRUIT";
+                        case "SPU-1002" -> "CAT-DRINK";
+                        case "SPU-1003" -> "CAT-FRESH";
+                        case "SPU-1004" -> "CAT-CAKE";
+                        case "SPU-1005" -> "CAT-SNACK";
+                        default -> "CAT-FLOWER";
+                    }))
+                    && (min==null || price.compareTo(min)>=0) && (max==null || price.compareTo(max)<=0)
+                    && List.of("title","spuId","shelfCode").stream().anyMatch(key ->
+                        row.get(key).toString().toLowerCase(java.util.Locale.ROOT).contains(term));
+        }).toList();
+        return map("total",rows.size(),"list",rows.stream().skip((long)(page-1)*size).limit(size).toList());
+    }
+
+    private static boolean stocked(String warehouse,String product) {
+        return "1001".equals(warehouse) || ("1002".equals(warehouse) && List.of("SPU-1001","SPU-1003").contains(product));
+    }
+
+    public Map<String,Object> storefrontRoute(double lng,double lat,String requested) {
+        if (requested!=null && java.util.Arrays.stream(requested.split(",")).allMatch(String::isBlank))
+            throw new BizException(ErrorCode.INVALID_PARAMETER);
+        var point=new DeliveryPoint(lng,lat);
+        var area=AREAS.stream().filter(a -> point.lng()>=a.west && point.lng()<a.east
+                && point.lat()>=a.south && point.lat()<a.north && point.distanceKm(a.lng,a.lat)<=a.radius)
+                .findFirst().orElseThrow(() -> new BizException(ErrorCode.NO_AVAILABLE_WAREHOUSE));
+        var skus=catalog().stream().map(r -> r.get("spuId").toString()).filter(id -> stocked(area.id,id))
+                .map(id -> id.replace("SPU-","SKU-")+"-01").toList();
+        if (requested!=null && !java.util.Arrays.stream(requested.split(",")).map(String::trim)
+                .filter(s -> !s.isEmpty()).allMatch(skus::contains))
+            throw new BizException(ErrorCode.NO_AVAILABLE_WAREHOUSE);
+        var result=routeData();
+        result.put("warehouseId",area.id);
+        result.put("warehouseName",area.name);
+        result.put("supportedSkus",skus);
+        return result;
+    }
+
     private List<Map<String,Object>> catalog() {
         return List.of(
                 product("SPU-1001", "夏日清凉水果礼盒", "29.90", "39.90", "A-01", true, "AVAILABLE"),

@@ -1,4 +1,5 @@
 <script setup>
+import Storefront from "./Storefront.vue"
 import { ref } from 'vue'
 import { wxLogin, refreshToken, getUserProfile, bindReferral, generatePoster, reverseGeo, routeWarehouse, nearbyWarehouses, getMockToken, getFences, createFence, updateFence, deleteFence, getBanners, getProducts, getProductDetail, getProductStock, topupSuggest, submitGreetingCard, precheckOrder, createOrder, getOrders, getOrderDetail, payOrder, cancelOrder, refundOrder, confirmReceipt, getOrderStatusLog, getCallbackSign, sendPaymentCallback, getRefundCallbackSign, sendRefundCallback, createDelivery, getDeliveryTrack, addDeliveryTip, escalateDelivery, getDeliveryCallbackSign, sendDeliveryCallback, getSettlementLedger, getSettlementSummary, getSettlementStatements, exportStatements, getExportTask, downloadExportTask, executeProfitShare, rollbackProfitShare, getProfitShareCallbackSign, sendProfitShareCallback, getProfitShareCallbackState, getAdminWarehouses, createAdminWarehouse, auditAdminWarehouse, updateAdminWarehouseStatus, getAdminProducts, createAdminProduct, updateAdminProduct, getAdminOrders, interveneAdminOrder, getAdminDashboardOverview, getAdminFulfillmentReport, getAdminAuditLogs, createVoiceCall, getVoiceCall, createNotification } from './api/auth'
 
@@ -3118,6 +3119,7 @@ async function copyToken() {
     </div>
 
     <main class="layout">
+      <Storefront :token="result?.token" />
       <section class="card">
         <h2>请求参数</h2>
         <label class="field">

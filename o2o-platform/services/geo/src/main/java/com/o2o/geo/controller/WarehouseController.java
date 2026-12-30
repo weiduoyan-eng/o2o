@@ -39,7 +39,7 @@ public class WarehouseController {
     public ApiResponse<RouteResponse> route(
             @RequestParam @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lng,
             @RequestParam @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,
-            @RequestParam @NotBlank String skuIds) {
+            @RequestParam(required = false) String skuIds) {
         return ApiResponse.ok(routeService.route(lng, lat, skuIds));
     }
 

@@ -253,6 +253,35 @@ def verify_delivery_area():
         assert expect(24,200,0,ids=dict(orderNo=created["orderNo"]))["released"]
 
 
+def storefront():
+    north=dict(lng=113.95,lat=22.54)
+    south=dict(lng=114.06,lat=22.55)
+    for location,warehouse in ((north,"1001"),(south,"1002")):
+        assert expect(7,200,0,query=location)["warehouseId"]==warehouse
+    expect(7,400,40001,query=dict(north,skuIds=""))
+    expect(7,404,40401,query=dict(south,skuIds="SKU-1002-01"))
+    expect(7,404,40401,query=dict(lng=0,lat=0))
+    for warehouse,count in (("1001",6),("1002",2)):
+        query=dict(warehouseId=warehouse,pageSize=2)
+        result=[expect(14,200,0,query=dict(query,page=i)) for i in range(1,5)]
+        assert all(r["total"]==count for r in result),result
+        assert len({r["spuId"] for page in result for r in page["list"]})==count
+        assert not result[-1]["list"]
+    assert expect(14,200,0,query=dict(warehouseId="1002",keyword="咖啡"))["total"]==0
+    for term in ("蔬菜","spu-1003","b-01"):
+        assert [r["spuId"] for r in expect(14,200,0,query=dict(warehouseId="1002",keyword=term))["list"]]==["SPU-1003"]
+    assert expect(14,200,0,query=dict(keyword="%"))["total"]==0
+    assert expect(14,200,0,query=dict(categoryId="CAT-FRESH",maxPrice="20.00"))["total"]==1
+    assert len(expect(13,200,0,query=dict(position="HOME_MIDDLE")))==1
+    items=[dict(skuId="SKU-1003-01",qty=1)]
+    quote=expect(19,200,0,body=dict(items=items,**south))
+    assert quote["warehouseId"]=="1002"
+    order=expect(20,200,0,body=dict(items=items,warehouseId="1002",
+        address=dict(receiver="test",phone="13800000000",detail="test",location=south)))
+    assert order["payAmount"]==quote["payAmount"] and order["status"]=="PENDING_PAY"
+    expect(24,200,0,ids=dict(orderNo=order["orderNo"]))
+
+
 def run(shared=False):
     loc = dict(lng=113.95,lat=22.54)
     addr = dict(receiver="test",phone="13800000000",detail="test",location=loc)
@@ -279,6 +308,7 @@ def run(shared=False):
     call(12,ids=fid)
     call(13,query={"position":"HOME_TOP"})
     call(14)
+    storefront()
     call(15,ids={"id":"SPU-1001"})
     call(16,ids={"id":"SPU-1001"},query={"warehouseId":"1001"})
     call(17)

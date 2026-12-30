@@ -83,7 +83,7 @@ def call(method, path, *, payload=None, query=None, actor=None, status=200, code
         h.update({"X-Timestamp": ts, "X-Sign": signature(path, payload, ts)})
     h.update(headers or {})
     h.pop(omit, None)
-    params = {"lng": 116.2, "lat": 39.1, "skuIds": "SKU-1001-01", "position": "HOME_TOP", "warehouseId": "1001"}
+    params = {"lng": 113.95, "lat": 22.54, "skuIds": "SKU-1001-01", "position": "HOME_TOP", "warehouseId": "1001"}
     if query is None:
         query = {q["name"]: params[q["name"]] for q in expand(op.get("parameters", []))
                  if q["in"] == "query" and q.get("required")}

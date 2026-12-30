@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.5.0
+  version: 1.6.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。详见配套 HTML。
   contact:
     name: 乙方技术总包
@@ -381,14 +381,14 @@ paths:
       tags:
       - 位置与选仓
       summary: 动态选仓（围栏 + 营业中 + 库存三重过滤）
-      description: 返回覆盖用户坐标、营业中且目标商品有库存的最优仓库及预计送达时间。
+      description: 返回覆盖坐标且营业中的最近可用仓。商城浏览省略 skuIds，按仓查询商品。传入 skuIds 时要求指定商品均有库存。
       parameters:
       - $ref: '#/components/parameters/Lng'
       - $ref: '#/components/parameters/Lat'
       - name: skuIds
         in: query
-        required: true
-        description: 逗号分隔的 SKU ID 列表
+        required: false
+        description: 逗号分隔的 SKU ID 列表。浏览时省略，传入时不可为空。
         schema:
           type: string
         example: SKU-1001-01

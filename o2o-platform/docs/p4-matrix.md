@@ -1,6 +1,6 @@
 # P4 MySQL + Redis
 
-459 HTTP requests across 5 JVMs. Expected negative responses are included.
+482 HTTP requests across 5 JVMs. Expected negative responses are included.
 
 | # | Service | Operation | 200 | 4xx | 503 | Result |
 |---|---|---|---:|---:|---:|---|
@@ -10,24 +10,24 @@
 |4|identity|`POST /api/v1/referral/bind`|2|4|0|PASS|
 |5|identity|`POST /api/v1/referral/poster`|1|4|0|PASS|
 |6|geo|`GET /api/v1/geo/reverse`|1|1|0|PASS|
-|7|geo|`GET /api/v1/warehouses/route`|1|1|0|PASS|
+|7|geo|`GET /api/v1/warehouses/route`|3|4|0|PASS|
 |8|geo|`GET /api/v1/warehouses/nearby`|1|1|0|PASS|
 |9|geo|`GET /api/v1/fences`|1|2|0|PASS|
 |10|geo|`POST /api/v1/fences`|5|7|0|PASS|
 |11|geo|`PUT /api/v1/fences/{id}`|1|5|0|PASS|
 |12|geo|`DELETE /api/v1/fences/{id}`|1|3|0|PASS|
-|13|catalog|`GET /api/v1/banners`|1|0|0|PASS|
-|14|catalog|`GET /api/v1/products`|1|0|0|PASS|
+|13|catalog|`GET /api/v1/banners`|2|0|0|PASS|
+|14|catalog|`GET /api/v1/products`|15|0|0|PASS|
 |15|catalog|`GET /api/v1/products/{id}`|1|0|0|PASS|
 |16|catalog|`GET /api/v1/products/{id}/stock`|17|1|0|PASS|
 |17|catalog|`POST /api/v1/cart/topup-suggest`|2|3|0|PASS|
 |18|catalog|`POST /api/v1/greeting-cards`|1|4|0|PASS|
-|19|trade, trade2|`POST /api/v1/orders/precheck`|4|7|0|PASS|
-|20|trade, trade2|`POST /api/v1/orders`|43|24|1|PASS|
+|19|trade, trade2|`POST /api/v1/orders/precheck`|5|7|0|PASS|
+|20|trade, trade2|`POST /api/v1/orders`|44|24|1|PASS|
 |21|trade|`GET /api/v1/orders`|1|1|0|PASS|
 |22|trade, trade2|`GET /api/v1/orders/{orderNo}`|8|2|0|PASS|
 |23|trade, trade2|`POST /api/v1/orders/{orderNo}/pay`|4|4|0|PASS|
-|24|trade, trade2|`POST /api/v1/orders/{orderNo}/cancel`|8|3|0|PASS|
+|24|trade, trade2|`POST /api/v1/orders/{orderNo}/cancel`|9|3|0|PASS|
 |25|trade|`POST /api/v1/orders/{orderNo}/refund`|3|4|0|PASS|
 |26|trade, trade2|`POST /api/v1/orders/{orderNo}/confirm-receipt`|6|5|0|PASS|
 |27|trade|`GET /api/v1/orders/{orderNo}/status-log`|1|2|0|PASS|
