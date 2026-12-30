@@ -82,3 +82,18 @@ INSERT INTO t_inventory (id, warehouse_id, sku_id, available, locked, version) V
 (5007, 1002, 'SKU-1001-01', 20, 0, 0),
 (5008, 1002, 'SKU-1003-01', 60, 0, 0),
 (5009, 1003, 'SKU-1004-01', 15, 0, 0);
+
+CREATE TABLE IF NOT EXISTS t_op_log (
+  id            BIGINT PRIMARY KEY,
+  order_no      VARCHAR(32) DEFAULT NULL,
+  from_status   VARCHAR(24) DEFAULT NULL,
+  to_status     VARCHAR(24) DEFAULT NULL,
+  operator      VARCHAR(64) NOT NULL COMMENT '操作人/系统',
+  operator_role VARCHAR(16) DEFAULT NULL COMMENT 'HQ/WAREHOUSE/MARKET/CONSUMER/SYSTEM',
+  action        VARCHAR(64) DEFAULT NULL COMMENT '操作动作',
+  remark        VARCHAR(500) DEFAULT NULL,
+  trace_id      VARCHAR(64) DEFAULT NULL COMMENT '全链路追踪ID',
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_order_no (order_no),
+  KEY idx_created (created_at)
+);

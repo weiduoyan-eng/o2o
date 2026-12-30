@@ -307,6 +307,36 @@ def verify_exports(db):
     print("PASS M04 exported net values and 101 groups in CSV/XLSX",flush=True)
 
 
+def verify_admin(db):
+    from urllib.parse import urlencode
+    import json
+    for owner in ("W-001","W-002"):
+        url=p3.bases["identity"]+"/mock/token?"+urlencode(dict(role="WAREHOUSE",userId=owner))
+        p3.tokens[owner]=json.load(p3.http.open(url,timeout=5))["data"]["token"]
+    p3.expect(45,403,40301,role="W-002",ids=dict(id="1001"),body=dict(status="BUSY"))
+    p3.expect(48,403,40301,role="W-001",ids=dict(id="SPU-1003"),body=dict(status="OFF_SALE"))
+    p3.expect(50,403,40301,role="W-002",ids=dict(orderNo=p3.seed+"1"))
+    p3.expect(45,200,0,role="W-001",ids=dict(id="1001"),body=dict(status="BUSY"))
+    p3.expect(45,200,0,role="W-001",ids=dict(id="1001"),body=dict(status="ONLINE"))
+    sku=dict(id="SKU-1003-01")
+    query=dict(warehouseId="1001")
+    old=p3.expect(16,200,0,ids=sku,query=query)
+    adjust=dict(warehouseId=1001,skuId=sku["id"],delta=1,expectedVersion=old["version"])
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(2) as pool:
+        outcomes=list(pool.map(lambda _: p3.request(48,ids=dict(id="SPU-1003"),body=dict(stock=adjust)),range(2)))
+    assert sorted((status,r["code"]) for status,r in outcomes)==[(200,0),(409,40901)]
+    new=p3.expect(16,200,0,ids=sku,query=query)
+    assert new["available"]==old["available"]+1 and new["locked"]==old["locked"]
+    p3.expect(48,200,0,ids=dict(id="SPU-1003"),body=dict(stock=dict(adjust,delta=-1,expectedVersion=new["version"])))
+    logs=p3.expect(53,200,0,query=dict(pageSize=100))["list"]
+    assert {"WAREHOUSE_AUDIT","WAREHOUSE_STATUS","PRODUCT_CREATE","PRODUCT_UPDATE","STOCK_ADJUST","FORCE_CANCEL"} <= {x["action"] for x in logs}
+    assert all(x["traceId"] for x in logs if x["action"]=="STOCK_ADJUST")
+    scoped=p3.expect(53,200,0,role="W-002",query=dict(pageSize=100))["list"]
+    assert not any(x["action"] in ("STOCK_ADJUST","FORCE_CANCEL") for x in scoped)
+    print("PASS M05 warehouse isolation, concurrent versioned inventory and shared audit",flush=True)
+
+
 def verify_shared(db):
     expect = p3.expect
     loc = dict(lng=113.95,lat=22.54)
@@ -419,6 +449,7 @@ def verify_shared(db):
     assert count()==before and stock()==(available-11,locked+10)
     print("PASS Redis outage and cold restart replay",receipts,"receipts",flush=True)
     verify_settlements(db,order)
+    verify_admin(db)
 
 
 def matrix():

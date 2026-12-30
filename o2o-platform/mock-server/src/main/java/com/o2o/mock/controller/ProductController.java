@@ -61,7 +61,7 @@ public class ProductController {
         if (warehouseId == null || warehouseId.isBlank()) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "warehouseId is required");
         }
-        return ApiResponse.ok(data.stock());
+        return ApiResponse.ok(data.stock(id, warehouseId));
     }
 
     @PostMapping("/cart/topup-suggest")

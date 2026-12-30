@@ -20,5 +20,8 @@ public record ProductUpdateRequest(
         Boolean supportGreetingCard,
         Integer greetingCardLimit,
         Integer sortNo,
-        String status
-) {}
+        String status,
+        StockAdjustment stock
+) {
+    public record StockAdjustment(Long warehouseId, String skuId, Integer delta, Integer expectedVersion) {}
+}

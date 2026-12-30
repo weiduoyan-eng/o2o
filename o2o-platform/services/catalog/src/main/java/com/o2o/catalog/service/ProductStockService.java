@@ -58,9 +58,9 @@ public class ProductStockService {
         args.add(warehouse);
         args.addAll(skuIds);
         return jdbc.queryForObject(
-                "SELECT COALESCE(SUM(available), 0), COALESCE(SUM(locked), 0) "
+                "SELECT COALESCE(SUM(available), 0), COALESCE(SUM(locked), 0), CASE WHEN COUNT(*)=1 THEN MAX(version) END "
                         + "FROM t_inventory WHERE warehouse_id = ? AND sku_id IN (" + placeholders + ")",
                 (rs, n) -> new ProductStockResponse(String.valueOf(warehouse), String.join(",", skuIds),
-                        rs.getInt(1), rs.getInt(2)), args.toArray());
+                        rs.getInt(1), rs.getInt(2), skuIds.size()==1 ? rs.getObject(3,Integer.class) : null), args.toArray());
     }
 }

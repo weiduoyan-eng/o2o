@@ -26,8 +26,6 @@ import java.util.Set;
 public class AdminOrderInterveneService {
 
     private static final Set<String> ACTIONS = Set.of("FORCE_CANCEL", "REFUND", "RESCHEDULE");
-    private static final Set<String> FORCE_CANCEL_ALLOWED = Set.of(
-            "PENDING_PAY", "WAIT_ACCEPT", "PICKING", "WAIT_PICKUP");
     private static final Set<String> REFUND_ALLOWED = Set.of(
             "WAIT_ACCEPT", "PICKING", "WAIT_PICKUP", "DELIVERING", "COMPLETED");
     private static final Set<String> RESCHEDULE_ALLOWED = Set.of(
@@ -70,7 +68,7 @@ public class AdminOrderInterveneService {
         }
 
         List<OrderRow> orders = jdbc.query(
-                "SELECT user_id, warehouse_id, status, pay_amount FROM t_order WHERE order_no = ?",
+                "SELECT user_id, warehouse_id, status, pay_amount FROM t_order WHERE order_no = ? FOR UPDATE",
                 (rs, n) -> new OrderRow(rs.getString("user_id"), rs.getLong("warehouse_id"),
                         rs.getString("status"), rs.getBigDecimal("pay_amount")), no);
         if (orders.isEmpty()) {
@@ -98,7 +96,7 @@ public class AdminOrderInterveneService {
 
         switch (action) {
             case "FORCE_CANCEL" -> {
-                if (!FORCE_CANCEL_ALLOWED.contains(beforeStatus)) {
+                if (!"PENDING_PAY".equals(beforeStatus)) {
                     throw new BizException(ErrorCode.INVALID_STATE_TRANSITION,
                             "FORCE_CANCEL not allowed in status: " + beforeStatus);
                 }
@@ -201,9 +199,9 @@ public class AdminOrderInterveneService {
                         + "WHERE order_no = ? AND status = 'PENDING'",
                 Timestamp.valueOf(LocalDateTime.now()), no);
         jdbc.update("INSERT INTO t_op_log (id, order_no, from_status, to_status, operator, operator_role, "
-                        + "action, remark, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        + "action, remark, trace_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 BusinessNumber.nextId(), no, beforeStatus, afterStatus, operator, current.role().name(),
-                action, "[后台干预] " + reason, Timestamp.valueOf(LocalDateTime.now()));
+                action, "[后台干预] " + reason, org.slf4j.MDC.get("traceId"), Timestamp.valueOf(LocalDateTime.now()));
 
         return new AdminOrderInterveneResponse(no, action, beforeStatus, afterStatus, true,
                 remark, refundNo, deliveryNo, provider, releasedStock, processedReviews);

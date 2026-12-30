@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.4.0
+  version: 1.5.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。详见配套 HTML。
   contact:
     name: 乙方技术总包
@@ -3567,13 +3567,18 @@ paths:
               allOf:
               - $ref: '#/components/schemas/ProductDetail'
               - type: object
-                required:
-                - title
-                - price
                 properties:
                   price:
                     type: string
                     pattern: ^(19\.9[0-9]|[2-9][0-9]\.[0-9]{2}|1[0-9]{2}\.[0-9]{2}|20[0-9]\.[0-9]{2}|21[0-7]\.[0-9]{2}|218\.00)$
+                  stock:
+                    type: object
+                    required: [warehouseId, skuId, delta, expectedVersion]
+                    properties:
+                      warehouseId: {type: integer, minimum: 1}
+                      skuId: {type: string}
+                      delta: {type: integer, minimum: -1000000, maximum: 1000000}
+                      expectedVersion: {type: integer, minimum: 0}
                   shelfCode:
                     type: string
                     pattern: ^[A-Z]-[0-9]{2}$
@@ -3640,7 +3645,7 @@ paths:
       operationId: putV1AdminProductsId
       x-roles:
       - HQ
-      description: 允许角色为 HQ。
+      description: 仅 HQ。支持部分字段更新和上下架。库存调整单独发送 stock，delta 只改变可售库存，锁定量保持。expectedVersion 从按 SKU 查询库存获取，过期、库存不足或 SKU 不匹配返回 40901。
   /api/v1/admin/orders:
     get:
       tags:
@@ -3826,7 +3831,7 @@ paths:
       x-roles:
       - HQ
       - WAREHOUSE
-      description: 允许角色为 HQ、WAREHOUSE。
+      description: 总部或所属仓库可干预。FORCE_CANCEL 仅用于待支付订单，已支付订单通过 REFUND 处理。
   /api/v1/admin/dashboard/overview:
     get:
       tags:
@@ -5190,6 +5195,10 @@ components:
       - available
       - locked
       properties:
+        version:
+          type: integer
+          nullable: true
+          description: 单 SKU 库存行的版本，聚合或无库存行时为空
         warehouseId:
           type: string
         skuId:

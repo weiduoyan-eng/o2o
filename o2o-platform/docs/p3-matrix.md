@@ -19,11 +19,11 @@
 |13|catalog|`GET /api/v1/banners`|1|1|通过|一致|
 |14|catalog|`GET /api/v1/products`|1|1|通过|一致|
 |15|catalog|`GET /api/v1/products/{id}`|1|1|通过|一致|
-|16|catalog|`GET /api/v1/products/{id}/stock`|2|2|通过|一致|
+|16|catalog|`GET /api/v1/products/{id}/stock`|4|4|通过|一致|
 |17|catalog|`POST /api/v1/cart/topup-suggest`|5|5|通过|一致|
 |18|catalog|`POST /api/v1/greeting-cards`|5|5|通过|一致|
 |19|trade|`POST /api/v1/orders/precheck`|8|8|通过|一致|
-|20|trade|`POST /api/v1/orders`|30|27|通过|一致|
+|20|trade|`POST /api/v1/orders`|31|28|通过|一致|
 |21|trade|`GET /api/v1/orders`|2|2|通过|一致|
 |22|trade|`GET /api/v1/orders/{orderNo}`|9|9|通过|一致|
 |23|trade|`POST /api/v1/orders/{orderNo}/pay`|5|6|通过|一致|
@@ -51,9 +51,9 @@
 |45|geo|`PUT /api/v1/admin/warehouses/{id}/status`|4|4|通过|一致|
 |46|catalog|`GET /api/v1/admin/products`|3|3|通过|一致|
 |47|catalog|`POST /api/v1/admin/products`|10|10|通过|一致|
-|48|catalog|`PUT /api/v1/admin/products/{id}`|5|5|通过|一致|
+|48|catalog|`PUT /api/v1/admin/products/{id}`|9|9|通过|一致|
 |49|trade|`GET /api/v1/admin/orders`|3|3|通过|一致|
-|50|trade|`POST /api/v1/admin/orders/{orderNo}/intervene`|7|7|通过|一致|
+|50|trade|`POST /api/v1/admin/orders/{orderNo}/intervene`|8|7|通过|一致|
 |51|trade|`GET /api/v1/admin/dashboard/overview`|3|3|通过|一致|
 |52|trade|`GET /api/v1/admin/reports/fulfillment`|3|3|通过|一致|
 |53|trade|`GET /api/v1/admin/audit-logs`|3|3|通过|一致|

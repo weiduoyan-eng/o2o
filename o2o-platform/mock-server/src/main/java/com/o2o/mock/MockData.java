@@ -184,9 +184,28 @@ public class MockData {
         return detail;
     }
 
-    public Map<String, Object> stock() {
-        return map("warehouseId", "1001", "skuId", "SKU-1001-01", "available", 50, "locked", 0);
+    private record Inventory(int available, int version) {}
+    private final Map<String,Inventory> inventory = new java.util.HashMap<>();
+
+    public synchronized Map<String,Object> stock(String id, String warehouse) {
+        String sku = id.startsWith("SKU-") ? id : id.replace("SPU-","SKU-")+"-01";
+        var row = inventory.getOrDefault(warehouse+"/"+sku,new Inventory(50,0));
+        return map("warehouseId",warehouse,"skuId",sku,"available",row.available(),"locked",0,"version",row.version());
     }
+
+    public synchronized void adjustStock(String product, Map<?,?> adjustment) {
+        String sku=adjustment.get("skuId").toString();
+        String warehouse=adjustment.get("warehouseId").toString();
+        int delta=((Number)adjustment.get("delta")).intValue();
+        int expected=((Number)adjustment.get("expectedVersion")).intValue();
+        if (delta==0) throw new BizException(ErrorCode.INVALID_PARAMETER);
+        var row=inventory.getOrDefault(warehouse+"/"+sku,new Inventory(50,0));
+        long next=(long)row.available()+delta;
+        if (!sku.startsWith(product.replace("SPU-","SKU-")+"-") || expected!=row.version() || next<0 || next>Integer.MAX_VALUE)
+            throw new BizException(ErrorCode.INVALID_STATE_TRANSITION);
+        inventory.put(warehouse+"/"+sku,new Inventory((int)next,row.version()+1));
+    }
+
 
     public Map<String,Object> cart(Object items) {
         java.math.BigDecimal amount = new java.math.BigDecimal("0.00");

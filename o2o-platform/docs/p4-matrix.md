@@ -1,6 +1,6 @@
 # P4 MySQL + Redis
 
-439 HTTP requests across 5 JVMs. Expected negative responses are included.
+459 HTTP requests across 5 JVMs. Expected negative responses are included.
 
 | # | Service | Operation | 200 | 4xx | 503 | Result |
 |---|---|---|---:|---:|---:|---|
@@ -19,11 +19,11 @@
 |13|catalog|`GET /api/v1/banners`|1|0|0|PASS|
 |14|catalog|`GET /api/v1/products`|1|0|0|PASS|
 |15|catalog|`GET /api/v1/products/{id}`|1|0|0|PASS|
-|16|catalog|`GET /api/v1/products/{id}/stock`|13|1|0|PASS|
+|16|catalog|`GET /api/v1/products/{id}/stock`|17|1|0|PASS|
 |17|catalog|`POST /api/v1/cart/topup-suggest`|2|3|0|PASS|
 |18|catalog|`POST /api/v1/greeting-cards`|1|4|0|PASS|
 |19|trade, trade2|`POST /api/v1/orders/precheck`|4|7|0|PASS|
-|20|trade, trade2|`POST /api/v1/orders`|42|24|1|PASS|
+|20|trade, trade2|`POST /api/v1/orders`|43|24|1|PASS|
 |21|trade|`GET /api/v1/orders`|1|1|0|PASS|
 |22|trade, trade2|`GET /api/v1/orders/{orderNo}`|8|2|0|PASS|
 |23|trade, trade2|`POST /api/v1/orders/{orderNo}/pay`|4|4|0|PASS|
@@ -48,15 +48,15 @@
 |42|geo|`GET /api/v1/admin/warehouses`|1|2|0|PASS|
 |43|geo|`POST /api/v1/admin/warehouses`|1|8|0|PASS|
 |44|geo|`PUT /api/v1/admin/warehouses/{id}/audit`|1|3|0|PASS|
-|45|geo|`PUT /api/v1/admin/warehouses/{id}/status`|3|3|0|PASS|
+|45|geo|`PUT /api/v1/admin/warehouses/{id}/status`|5|4|0|PASS|
 |46|catalog|`GET /api/v1/admin/products`|1|2|0|PASS|
 |47|catalog|`POST /api/v1/admin/products`|1|9|0|PASS|
-|48|catalog|`PUT /api/v1/admin/products/{id}`|2|4|0|PASS|
+|48|catalog|`PUT /api/v1/admin/products/{id}`|8|6|0|PASS|
 |49|trade|`GET /api/v1/admin/orders`|1|2|0|PASS|
-|50|trade|`POST /api/v1/admin/orders/{orderNo}/intervene`|1|6|0|PASS|
+|50|trade|`POST /api/v1/admin/orders/{orderNo}/intervene`|1|8|0|PASS|
 |51|trade|`GET /api/v1/admin/dashboard/overview`|1|2|0|PASS|
 |52|trade|`GET /api/v1/admin/reports/fulfillment`|1|2|0|PASS|
-|53|trade|`GET /api/v1/admin/audit-logs`|1|2|0|PASS|
+|53|trade|`GET /api/v1/admin/audit-logs`|3|2|0|PASS|
 |54|trade|`POST /api/v1/voice-calls`|1|7|0|PASS|
 |55|trade|`GET /api/v1/voice-calls/{id}`|1|2|0|PASS|
 |56|trade|`POST /api/v1/notifications`|1|6|0|PASS|

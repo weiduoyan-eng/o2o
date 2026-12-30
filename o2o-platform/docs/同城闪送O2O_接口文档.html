@@ -9,7 +9,7 @@ b,a{color:#07665d}code,pre{font:14px/1.6 Consolas,monospace}pre{background:#1024
 input{width:100%;box-sizing:border-box;padding:14px;border:1px solid #b3c7da;border-radius:8px}
 nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 </style><main><small>同城闪送 O2O　/　开发与联调</small>
-<h1>接口手册 · 1.4.0</h1>
+<h1>接口手册 · 1.5.0</h1>
 <p>本地 Mock 使用 <code>http://127.0.0.1:8080</code>。下载 <a href="openapi.yaml">OpenAPI 契约</a>。下方按业务域列出所有操作，展开可查字段、约束和请求响应样例。样例中的编号和日期仅用于说明。</p>
 <details open><summary><b>1.2 迁移与调用顺序</b></summary>
 <p>登录获取 token，受保护操作使用 Authorization 请求头，值为 Bearer 加空格和 token。角色以每个操作声明为准。后台使用本地 /mock/token?role=HQ 获取测试令牌。Mock 只在隔离环境使用。</p>
@@ -2415,6 +2415,11 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
             &quot;locked&quot;
           ],
           &quot;properties&quot;: {
+            &quot;version&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;nullable&quot;: true,
+              &quot;description&quot;: &quot;单 SKU 库存行的版本，聚合或无库存行时为空&quot;
+            },
             &quot;warehouseId&quot;: {
               &quot;type&quot;: &quot;string&quot;
             },
@@ -7896,7 +7901,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 }</pre></details>
 <ul><li>400 · 参数错误 40001 / 回调验签失败 40002</li><li>401 · 登录失效 40101</li><li>403 · 角色不足 40301</li><li>404 · 资源或可用仓不存在 40401</li><li>409 · 状态冲突 40901 / 缺货 40902 / 幂等冲突 40903 / 已绑定 40904</li><li>500 · 内部异常 50001</li><li>503 · 三方不可用 50002 / 超时 50003</li></ul></details>
 <details class="api"><summary><b>PUT</b> <code>/api/v1/admin/products/{id}</code>　编辑商品 / 上下架（不影响历史订单快照）</summary>
-<p>putV1AdminProductsId · HQ</p>允许角色为 HQ。
+<p>putV1AdminProductsId · HQ</p>仅 HQ。支持部分字段更新和上下架。库存调整单独发送 stock，delta 只改变可售库存，锁定量保持。expectedVersion 从按 SKU 查询库存获取，过期、库存不足或 SKU 不匹配返回 40901。
 参数<pre>[
   {
     &quot;name&quot;: &quot;id&quot;,
@@ -7986,14 +7991,37 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
     },
     {
       &quot;type&quot;: &quot;object&quot;,
-      &quot;required&quot;: [
-        &quot;title&quot;,
-        &quot;price&quot;
-      ],
       &quot;properties&quot;: {
         &quot;price&quot;: {
           &quot;type&quot;: &quot;string&quot;,
           &quot;pattern&quot;: &quot;^(19\\.9[0-9]|[2-9][0-9]\\.[0-9]{2}|1[0-9]{2}\\.[0-9]{2}|20[0-9]\\.[0-9]{2}|21[0-7]\\.[0-9]{2}|218\\.00)$&quot;
+        },
+        &quot;stock&quot;: {
+          &quot;type&quot;: &quot;object&quot;,
+          &quot;required&quot;: [
+            &quot;warehouseId&quot;,
+            &quot;skuId&quot;,
+            &quot;delta&quot;,
+            &quot;expectedVersion&quot;
+          ],
+          &quot;properties&quot;: {
+            &quot;warehouseId&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 1
+            },
+            &quot;skuId&quot;: {
+              &quot;type&quot;: &quot;string&quot;
+            },
+            &quot;delta&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: -1000000,
+              &quot;maximum&quot;: 1000000
+            },
+            &quot;expectedVersion&quot;: {
+              &quot;type&quot;: &quot;integer&quot;,
+              &quot;minimum&quot;: 0
+            }
+          }
         },
         &quot;shelfCode&quot;: {
           &quot;type&quot;: &quot;string&quot;,
@@ -8530,7 +8558,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 }</pre></details>
 <ul><li>400 · 参数错误 40001 / 回调验签失败 40002</li><li>401 · 登录失效 40101</li><li>403 · 角色不足 40301</li><li>404 · 资源或可用仓不存在 40401</li><li>409 · 状态冲突 40901 / 缺货 40902 / 幂等冲突 40903 / 已绑定 40904</li><li>500 · 内部异常 50001</li><li>503 · 三方不可用 50002 / 超时 50003</li></ul></details>
 <details class="api"><summary><b>POST</b> <code>/api/v1/admin/orders/{orderNo}/intervene</code>　异常订单人工干预</summary>
-<p>postV1AdminOrdersOrderNoIntervene · HQ / WAREHOUSE</p>允许角色为 HQ、WAREHOUSE。
+<p>postV1AdminOrdersOrderNoIntervene · HQ / WAREHOUSE</p>总部或所属仓库可干预。FORCE_CANCEL 仅用于待支付订单，已支付订单通过 REFUND 处理。
 参数<pre>[
   {
     &quot;name&quot;: &quot;orderNo&quot;,

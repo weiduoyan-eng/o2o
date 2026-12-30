@@ -2,7 +2,9 @@
 
 依据 `docs/openapi.yaml`（OpenAPI 3.0.3，56 个操作）与《同城闪送O2O_系统总体框架.html》搭建的第一阶段交付物，对应模块 **M10 数据库与接口先行**。
 
-当前业务服务与 Mock 契约为 v1.4.0，详见 [离线接口手册](docs/同城闪送O2O_接口文档.html) 和 [P3 双端验收](docs/p3-validation.md)。修改 YAML 后需重新打包 Mock。
+当前业务服务与 Mock 契约为 v1.5.0，详见 [离线接口手册](docs/同城闪送O2O_接口文档.html) 和 [P3 双端验收](docs/p3-validation.md)。修改 YAML 后需重新打包 Mock。
+
+[M05 后台运营管理](docs/m05-admin.md) 支持库存版本校验、跨仓权限和共享库审计。
 
 [M04 清分结算与自动对账](docs/m04-settlement.md) 已覆盖签收记账、全额及部分冲正和导出。现有 P4 数据库升级前请先备份并执行 [M04 增量脚本](infra/sql/upgrade-m04.sql)。
 

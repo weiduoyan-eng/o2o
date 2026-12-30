@@ -411,8 +411,24 @@ def run(shared=False):
     call(46)
     prod = call(47,body=dict(title="test",price="29.90",shelfCode="Z-99",categoryId="C1"))
     call(48,ids=dict(id=prod.get("spuId","SPU-1001")),body=dict(title="test2",price="30.00"))
+    product_id=prod["spuId"]
+    expect(48,200,0,ids=dict(id=product_id),body=dict(status="OFF_SALE"))
+    expect(48,200,0,ids=dict(id=product_id),body=dict(status="ON_SALE"))
+    sku="SKU-1003-01"
+    query=dict(warehouseId="1001")
+    before=expect(16,200,0,ids=dict(id=sku),query=query)
+    stock=dict(warehouseId=1001,skuId=sku,delta=3,expectedVersion=before["version"])
+    expect(48,200,0,ids=dict(id="SPU-1003"),body=dict(stock=stock))
+    expect(48,409,40901,ids=dict(id="SPU-1003"),body=dict(stock=stock))
+    after=expect(16,200,0,ids=dict(id=sku),query=query)
+    assert (after["available"],after["locked"],after["version"])==(before["available"]+3,before["locked"],before["version"]+1)
+    expect(48,409,40901,ids=dict(id="SPU-1003"),body=dict(stock=dict(stock,delta=-100000,expectedVersion=after["version"])))
+    expect(48,200,0,ids=dict(id="SPU-1003"),body=dict(stock=dict(stock,delta=-3,expectedVersion=after["version"])))
     call(49)
-    call(50,ids=dict(orderNo=seed+"1"))
+    if not mock_mode:
+        expect(50,409,40901,ids=dict(orderNo=seed+"1"))
+    pending = expect(20,200,0,body=order)["orderNo"]
+    call(50,ids=dict(orderNo=pending))
     for i in (51,52,53): call(i)
     voice = call(54,body=dict(phone="13800000000",orderNo=seed+"1",warehouseId="1001"))
     call(55,ids=dict(id=voice.get("id","test")))

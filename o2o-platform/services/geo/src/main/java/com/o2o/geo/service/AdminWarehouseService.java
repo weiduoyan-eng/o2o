@@ -1,6 +1,7 @@
 package com.o2o.geo.service;
 
 import com.o2o.common.BizException;
+import com.o2o.common.AdminAudit;
 import com.o2o.common.ErrorCode;
 import com.o2o.common.Role;
 import com.o2o.common.UserContext;
@@ -125,7 +126,7 @@ public class AdminWarehouseService {
         String remark = req.remark() == null || req.remark().isBlank() ? null : req.remark().trim();
 
         List<WarehouseAuditRow> rows = jdbc.query(
-                "SELECT status, audit_result, owner_id FROM t_warehouse WHERE id = ? AND deleted = 0",
+                "SELECT status, audit_result, owner_id FROM t_warehouse WHERE id = ? AND deleted = 0 FOR UPDATE",
                 (rs, n) -> new WarehouseAuditRow(rs.getString("status"), rs.getString("audit_result"),
                         rs.getString("owner_id")),
                 warehouseId);
@@ -145,6 +146,7 @@ public class AdminWarehouseService {
         jdbc.update("UPDATE t_warehouse SET status = ?, audit_result = ?, audit_remark = ?"
                         + " WHERE id = ? AND deleted = 0 AND status = 'AUDITING'",
                 nextStatus, result, remark, warehouseId);
+        AdminAudit.record(jdbc,"WAREHOUSE_AUDIT",id+" "+current.auditResult()+" -> "+result);
         return findItem(warehouseId);
     }
 
@@ -157,7 +159,7 @@ public class AdminWarehouseService {
         }
 
         List<WarehouseAuditRow> rows = jdbc.query(
-                "SELECT status, audit_result, owner_id FROM t_warehouse WHERE id = ? AND deleted = 0",
+                "SELECT status, audit_result, owner_id FROM t_warehouse WHERE id = ? AND deleted = 0 FOR UPDATE",
                 (rs, n) -> new WarehouseAuditRow(rs.getString("status"), rs.getString("audit_result"),
                         rs.getString("owner_id")),
                 warehouseId);
@@ -178,6 +180,7 @@ public class AdminWarehouseService {
             jdbc.update("UPDATE t_warehouse SET status = ? WHERE id = ? AND deleted = 0",
                     nextStatus, warehouseId);
         }
+        if (!current.status().equals(nextStatus)) AdminAudit.record(jdbc,"WAREHOUSE_STATUS",id+" "+current.status()+" -> "+nextStatus);
         return findItem(warehouseId);
     }
 

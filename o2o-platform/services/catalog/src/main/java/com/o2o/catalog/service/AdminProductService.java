@@ -3,6 +3,7 @@ package com.o2o.catalog.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.o2o.common.BizException;
+import com.o2o.common.AdminAudit;
 import com.o2o.common.ErrorCode;
 import com.o2o.catalog.dto.AdminProductPageResponse;
 import com.o2o.catalog.dto.ProductCreateRequest;
@@ -185,6 +186,7 @@ public class AdminProductService {
                     inventoryId++, warehouseId, skuId, DEFAULT_INITIAL_STOCK);
         }
 
+        AdminAudit.record(jdbc,"PRODUCT_CREATE",spuId);
         return new AdminProductPageResponse.ProductItem(
                 String.valueOf(newProductId), spuId, title, subtitle, money(price), money(originalPrice),
                 coverUrl, shelfCode, categoryId, isBundle, bundleItems, supportGreetingCard,
@@ -199,7 +201,7 @@ public class AdminProductService {
     public AdminProductPageResponse.ProductItem update(String id, ProductUpdateRequest req) {
         Long productId = resolveProductId(id);
         List<String> spuRows = jdbc.query(
-                "SELECT spu_id FROM t_product WHERE id = ? AND deleted = 0",
+                "SELECT spu_id FROM t_product WHERE id = ? AND deleted = 0 FOR UPDATE",
                 (rs, n) -> rs.getString("spu_id"), productId);
         if (spuRows.isEmpty()) {
             throw new BizException(ErrorCode.NOT_FOUND, "product not found: " + id);
@@ -313,6 +315,11 @@ public class AdminProductService {
             newStatus = status;
         }
 
+        if (req.stock() != null) {
+            if (!sets.isEmpty()) throw new BizException(ErrorCode.INVALID_PARAMETER,"Stock adjustment must be sent separately");
+            adjustStock(spuId, req.stock());
+            return findItem(productId);
+        }
         if (sets.isEmpty()) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "at least one field must be provided to update");
         }
@@ -328,7 +335,21 @@ public class AdminProductService {
         if (newStatus != null) {
             jdbc.update("UPDATE t_sku SET status = ? WHERE spu_id = ?", newStatus, spuId);
         }
+        AdminAudit.record(jdbc,"PRODUCT_UPDATE",spuId+" "+String.join(", ",sets));
         return findItem(productId);
+    }
+
+    private void adjustStock(String spuId, ProductUpdateRequest.StockAdjustment stock) {
+        if (stock.warehouseId()==null || stock.skuId()==null || stock.delta()==null || stock.delta()==0
+                || Math.abs((long)stock.delta())>1000000 || stock.expectedVersion()==null || stock.expectedVersion()<0)
+            throw new BizException(ErrorCode.INVALID_PARAMETER,"Invalid stock adjustment");
+        int changed = jdbc.update("UPDATE t_inventory SET available=available+?, version=version+1 "
+                        + "WHERE warehouse_id=? AND sku_id=? AND version=? AND available+? BETWEEN 0 AND 2147483647 "
+                        + "AND sku_id IN (SELECT sku_id FROM t_sku WHERE spu_id=?)",
+                stock.delta(),stock.warehouseId(),stock.skuId(),stock.expectedVersion(),stock.delta(),spuId);
+        if (changed!=1) throw new BizException(ErrorCode.INVALID_STATE_TRANSITION,"Stock unavailable or version changed");
+        AdminAudit.record(jdbc,"STOCK_ADJUST",spuId+" "+stock.skuId()+" warehouse="+stock.warehouseId()
+                +" delta="+stock.delta()+" version="+stock.expectedVersion());
     }
 
     private Long resolveProductId(String id) {

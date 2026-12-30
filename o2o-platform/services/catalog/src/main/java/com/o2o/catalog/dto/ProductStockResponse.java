@@ -7,5 +7,6 @@ public record ProductStockResponse(
         String warehouseId,
         String skuId,
         int available,
-        int locked
+        int locked,
+        Integer version
 ) {}
