@@ -81,7 +81,21 @@ class Sandbox:
         wait_ready(proc,lambda:self.mysql("SELECT 1",False)=="1")
         assert Path(self.mysql("SELECT @@datadir")).resolve()==datadir
         self.stack.callback(self.shutdown_mysql,proc)
-        self.mysql(Path("infra/sql/schema.sql").read_text(encoding="utf8"))
+        from verify_database import verify_database
+        schema = Path("infra/sql/schema.sql").read_text(encoding="utf8")
+        self.mysql(schema)
+        assert self.query("SELECT COUNT(*) FROM t_warehouse")=="0"
+        self.mysql(schema)
+        self.mysql(Path("infra/sql/demo-data.sql").read_text(encoding="utf8"))
+        verify_database(self.query)
+        # Make business-hours assertions independent of the wall clock in this disposable database.
+        self.query("UPDATE t_warehouse SET business_hours='00:00-00:00'")
+        assert self.query("SELECT COUNT(*) FROM t_settlement_ledger")=="6"
+        duplicate = self.mysql("""USE o2o_platform;
+                INSERT INTO t_settlement_ledger(id,order_no,party_type,party_id,ratio,amount,period)
+                SELECT 99999,order_no,party_type,party_id,ratio,amount,period
+                FROM t_settlement_ledger LIMIT 1;""",check=False)
+        assert duplicate is None, "Duplicate ledger unexpectedly accepted"
         # Smoke-test legacy column conversion separately, keeping the full schema test independent.
         self.mysql("""CREATE DATABASE p4_legacy;
                    USE p4_legacy;
@@ -107,12 +121,6 @@ class Sandbox:
         upgrade = Path("infra/sql/upgrade-m04.sql").read_text(encoding="utf8")
         self.mysql(upgrade.replace("USE o2o_platform;", "USE p4_legacy;"))
         assert self.mysql("SELECT CONCAT(status,':',reversed_amount) FROM p4_legacy.t_settlement_ledger")=="LEDGERED:7.50"
-        # Reuse development fixtures for the six orders referenced by the base delivery/log rows.
-        sql = Path("services/trade/src/main/resources/schema-trade.sql").read_text(encoding="utf8")
-        rows = re.findall(r"INSERT INTO (?:t_order|t_order_item|t_order_snapshot|t_payment|t_refund|t_settlement_ledger|t_profit_share) \(.*?;",sql,re.S)
-        schedule = Path("tests/trade-fixture.sql").read_text(encoding="utf8")
-        schedule = re.sub(r"DATEADD\(HOUR,-(\d+),CURRENT_TIMESTAMP\)",r"DATE_SUB(NOW(),INTERVAL \1 HOUR)",schedule)
-        self.query("\n".join(rows)+"\n"+schedule)
         self.mysql("CREATE USER 'p4'@'127.0.0.1' IDENTIFIED BY '"+self.password+"';"
                    "GRANT SELECT,INSERT,UPDATE,DELETE ON o2o_platform.* TO 'p4'@'127.0.0.1';")
         print("MySQL",self.mysql("SELECT VERSION()"),"orders",self.query("SELECT count(*) FROM t_order"),flush=True)

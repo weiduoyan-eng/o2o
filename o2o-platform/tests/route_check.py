@@ -14,5 +14,6 @@ for source in ("mock-server/src", "services"):
             if path.startswith("/api/"):
                 found.add((method.lower(), path))
     print(source, len(expected & found), "/", len(expected), "missing", sorted(expected - found))
+    assert expected <= found
     if source.startswith("mock"):
         assert expected == found

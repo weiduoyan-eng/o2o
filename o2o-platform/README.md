@@ -2,7 +2,9 @@
 
 依据 `docs/openapi.yaml`（OpenAPI 3.0.3，56 个操作）与《同城闪送O2O_系统总体框架.html》搭建的第一阶段交付物，对应模块 **M10 数据库与接口先行**。
 
-当前业务服务与 Mock 契约为 v1.9.0，详见 [离线接口手册](docs/同城闪送O2O_接口文档.html) 和 [P3 双端验收](docs/p3-validation.md)。修改 YAML 后需重新打包 Mock。
+当前业务服务与 Mock 契约为 v1.10.0，详见 [离线接口手册](docs/同城闪送O2O_接口文档.html) 和 [P3 双端验收](docs/p3-validation.md)。修改 YAML 后需重新打包 Mock。
+
+[M10 数据库与接口交付](docs/m10-delivery.md) 提供 34 张表、独立样例数据和 56 个可执行接口场景。
 
 [M09 推广归因](docs/m09-referral.md) 覆盖首次扫码、并发绑定、重新登录及订单归因快照。
 
@@ -27,7 +29,7 @@
 | 后端 | Spring Boot 3.2.5 + Java 17（本机 JDK 21 兼容） |
 | 构建 | Maven 3.9.4 多模块 |
 | 基础能力 | 统一响应 / 错误码 / 幂等 / JWT / TraceId / 全局异常 |
-| 数据库 | MySQL 8.0（31 张表 DDL + 初始化数据） |
+| 数据库 | MySQL 8.0（34 张表 DDL + 初始化数据） |
 | Mock | Spring WebMvc，56 个业务接口全覆盖，场景可切换 |
 
 本次实现范围：**工程骨架 + 建表脚本 + Mock**。订单状态机、围栏选仓、库存预占、清分引擎等核心域代码，以及 Web 后台、Docker 基础设施，按后续阶段交付。
@@ -40,7 +42,7 @@ o2o-platform/
 ├── shared/common/             # 统一响应、错误码、幂等、JWT、鉴权、TraceId
 ├── mock-server/               # 可运行 Mock Server（56 个业务接口）
 ├── adapters/                  # 三方适配层预留（支付/跑腿/地图/外呼）
-├── infra/sql/schema.sql       # 全量建表脚本 + 初始化数据
+├── infra/sql/schema.sql       # MySQL 建表脚本
 ├── infra/mock/                # Mock 规则扩展预留
 ├── docs/openapi.yaml          # 接口契约（唯一基线）
 ├── tests/                     # 测试预留
@@ -64,6 +66,8 @@ java -jar mock-server/target/mock-server-1.0.0-SNAPSHOT.jar
 
 ```bash
 mysql -u root -p < infra/sql/schema.sql
+# 仅联调空库加载演示数据
+mysql -u root -p < infra/sql/demo-data.sql
 ```
 
 自检：
@@ -135,7 +139,7 @@ curl -X POST "$BASE/api/v1/orders" \
 
 - [x] Maven 多模块工程骨架（parent / common / mock-server）
 - [x] 统一基础设施：ApiResponse、ErrorCode、BizException、全局异常、TraceId、幂等、JWT、鉴权
-- [x] MySQL 8 全量建表脚本：31 张表 + 索引 + 初始化数据
+- [x] MySQL 8 全量建表脚本：34 张表 + 索引 + 初始化数据
 - [x] Mock Server：56 个业务接口全覆盖，9 种故障场景可切换
 - [x] OpenAPI 契约落库到 `docs/openapi.yaml`
 - [x] 构建验证通过；登录/选仓/下单/支付/回调/清分主链路与异常场景冒烟测试通过

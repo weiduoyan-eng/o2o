@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory() as temp:
         else:
             raise TimeoutError("MySQL startup")
         sql = Path("infra/sql/schema.sql").read_bytes()
+        sql += b"\n" + Path("infra/sql/demo-data.sql").read_bytes()
         sql += b"\nSELECT COUNT(*) AS tables_created FROM information_schema.tables WHERE table_schema=DATABASE(); SELECT COUNT(*) AS warehouses FROM t_warehouse; SELECT COUNT(*) AS sku_count FROM t_sku;"
         subprocess.run(["mysql", *client, "--default-character-set=utf8mb4"], input=sql, check=True, timeout=60)
     finally:

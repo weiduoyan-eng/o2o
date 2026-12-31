@@ -1,6 +1,6 @@
 # P4 MySQL + Redis
 
-534 HTTP requests across 5 JVMs. Expected negative responses are included.
+538 HTTP requests across 5 JVMs. Expected negative responses are included.
 
 | # | Service | Operation | 200 | 4xx | 503 | Result |
 |---|---|---|---:|---:|---:|---|
@@ -31,20 +31,20 @@
 |25|trade|`POST /api/v1/orders/{orderNo}/refund`|3|4|0|PASS|
 |26|trade, trade2|`POST /api/v1/orders/{orderNo}/confirm-receipt`|8|5|0|PASS|
 |27|trade|`GET /api/v1/orders/{orderNo}/status-log`|1|2|0|PASS|
-|28|trade, trade2|`POST /api/v1/callbacks/payment`|6|9|0|PASS|
-|29|trade, trade2|`POST /api/v1/callbacks/refund`|8|10|0|PASS|
+|28|trade, trade2|`POST /api/v1/callbacks/payment`|6|10|0|PASS|
+|29|trade, trade2|`POST /api/v1/callbacks/refund`|8|11|0|PASS|
 |30|trade, trade2|`POST /api/v1/deliveries`|4|7|0|PASS|
 |31|trade, trade2|`GET /api/v1/deliveries/{deliveryNo}/track`|6|2|0|PASS|
 |32|trade|`POST /api/v1/deliveries/{deliveryNo}/tip`|1|5|0|PASS|
 |33|trade, trade2|`POST /api/v1/deliveries/{deliveryNo}/escalate`|16|7|0|PASS|
-|34|trade|`POST /api/v1/callbacks/delivery`|18|8|0|PASS|
+|34|trade|`POST /api/v1/callbacks/delivery`|18|9|0|PASS|
 |35|trade|`GET /api/v1/settlements/ledger`|3|2|0|PASS|
 |36|trade|`GET /api/v1/settlements/summary`|4|2|0|PASS|
 |37|trade|`GET /api/v1/settlements/statements`|3|2|0|PASS|
 |38|trade|`POST /api/v1/settlements/statements/export`|4|6|0|PASS|
 |39|trade|`POST /api/v2/profit-share/execute`|1|6|0|PASS|
 |40|trade|`POST /api/v2/profit-share/rollback`|2|7|0|PASS|
-|41|trade|`POST /api/v2/callbacks/profit-share`|2|8|0|PASS|
+|41|trade|`POST /api/v2/callbacks/profit-share`|2|9|0|PASS|
 |42|geo|`GET /api/v1/admin/warehouses`|1|2|0|PASS|
 |43|geo|`POST /api/v1/admin/warehouses`|1|8|0|PASS|
 |44|geo|`PUT /api/v1/admin/warehouses/{id}/audit`|1|3|0|PASS|

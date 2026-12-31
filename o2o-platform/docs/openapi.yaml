@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.9.0
-  description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。详见配套 HTML。
+  version: 1.10.0
+  description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。状态依赖样例由 tests/mock_acceptance.py 按业务顺序执行，联调说明见 docs/m10-delivery.md。
   contact:
     name: 乙方技术总包
 servers:

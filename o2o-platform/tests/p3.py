@@ -119,9 +119,11 @@ def launch(stack, shared=None):
                      "--spring.datasource.password=", "--spring.sql.init.mode=always",
                      "--o2o.wx.mock=true","--o2o.geo.mock=true","--o2o.mock.enabled=true",
                      "--o2o.poster.dir="+str((work/"posters").resolve())]
-        if name == "trade" and not shared:
-            fixture = Path("tests/trade-fixture.sql").resolve().as_uri()
-            args.append("--spring.sql.init.data-locations="+fixture)
+        if name in ("geo","trade") and not shared:
+            fixture = work/(name+"-fixture.sql")
+            base = Path("tests/trade-fixture.sql").read_text(encoding="utf8") if name=="trade" else ""
+            fixture.write_text(base+"\nUPDATE t_warehouse SET business_hours='00:00-00:00';\n",encoding="utf8")
+            args.append("--spring.sql.init.data-locations="+fixture.resolve().as_uri())
         proc = subprocess.Popen(args, stdout=out, stderr=subprocess.STDOUT, env=shared["env"] if shared else None)
         stack.callback(proc.wait)
         stack.callback(proc.terminate)
@@ -151,7 +153,7 @@ def service(path):
     return "trade"
 
 
-def request(index, body=None, ids=None, query=None, role=None, headers=None, target=None):
+def request(index, body=None, ids=None, query=None, role=None, headers=None, target=None, offset=0):
     (method,path), op = routes[index-1]
     name = target or ("mock" if mock_mode else service(path))
     if body is None:
@@ -166,7 +168,7 @@ def request(index, body=None, ids=None, query=None, role=None, headers=None, tar
     if "IdempotencyKey" in str(op.get("parameters")):
         h["Idempotency-Key"] = str(uuid.uuid4())
     if "/callbacks/" in path:
-        ts = str(int(time.time()))
+        ts = str(int(time.time())+offset)
         h.update({"X-Timestamp":ts,"X-Sign":signature(path,body,ts)})
     h.update(headers or {})
     url = bases[name]+path.format(**{"id":"1001","orderNo":seed+"4","deliveryNo":"D202612220000902",**(ids or {})})
@@ -225,8 +227,10 @@ def negative():
             for field in rule.get("required",[])+[k for part in rule.get("allOf",[]) for k in part.get("required",[])]:
                 expect(i,400,40001,body={k:v for k,v in media["example"].items() if k!=field})
         if "/callbacks/" in path:
-            for header in ({"X-Sign":None},{"X-Sign":"bad"},{"X-Timestamp":None},{"X-Timestamp":"1"}):
+            for header in ({"X-Sign":None},{"X-Sign":"bad"},{"X-Timestamp":None}):
                 expect(i,400,40002,headers=header)
+            expect(i,400,40002,offset=-301)
+            expect(i,400,40002,offset=301)
 
 
 def verify_delivery_area():
