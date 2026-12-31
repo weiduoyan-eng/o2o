@@ -35,8 +35,10 @@ public class VoiceCallService {
     private static final DateTimeFormatter TS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final JdbcTemplate jdbc;
+    private final com.o2o.common.SandboxChannels channels;
 
-    public VoiceCallService(JdbcTemplate jdbc) {
+    public VoiceCallService(JdbcTemplate jdbc, com.o2o.common.SandboxChannels channels) {
+        this.channels=channels;
         this.jdbc = jdbc;
     }
 
@@ -125,6 +127,16 @@ public class VoiceCallService {
         int durationSeconds = 18;
         String callResult = "MOCK_DIALED";
         String status = "CALLED";
+        if (channels.enabled()) {
+            if (key == null || !PHONE_PATTERN.matcher(phone).matches())
+                throw new BizException(ErrorCode.INVALID_PARAMETER,"Sandbox voice needs a full phone and idempotency key");
+            var result = channels.call("voice","dial","voice:"+key,
+                    Map.of("orderNo",orderNo,"warehouseId",warehouseId,"phone",phone,"template",template));
+            callResult = com.o2o.common.SandboxChannels.requireText(result,"callResult");
+            durationSeconds = result.path("durationSeconds").asInt(-1);
+            if (durationSeconds<0 || durationSeconds>3600 || callResult.length()>32)
+                throw new BizException(ErrorCode.THIRD_PARTY_UNAVAILABLE,"Invalid voice response");
+        }
         String operator = current == null ? "SYSTEM" : current.role() + ":" + current.userId();
         String operatorRole = current == null ? "SYSTEM" : current.role().name();
         String remark = "仓库接单超时语音外呼 · " + template + " · " + maskedPhone;

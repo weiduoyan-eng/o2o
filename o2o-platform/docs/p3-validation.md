@@ -1,6 +1,6 @@
 # P3 业务服务与 Mock 验收记录
 
-2026-12-30 · 契约 1.10.0 · [逐项矩阵](p3-matrix.md) · [离线手册](同城闪送O2O_接口文档.html) · [OpenAPI](openapi.yaml)
+2026-12-30 · 契约 1.11.0 · [逐项矩阵](p3-matrix.md) · [离线手册](同城闪送O2O_接口文档.html) · [OpenAPI](openapi.yaml)
 
 **本地 P3 接口回归通过。** Maven 构建后分别启动 identity、geo、catalog、trade 与 mock-server 的 Spring Boot JAR。测试通过回环 HTTP 调用四个实际服务的控制器、业务逻辑和数据库事务。每个业务服务使用独立 H2 内存库（MySQL 兼容模式），未接入生产数据库。身份、地图、外呼、配送、资金渠道使用开发配置及本地签名事件。测试账号使用身份服务的登录令牌和测试用 HQ、历史订单所属消费者令牌。
 

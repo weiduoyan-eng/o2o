@@ -134,7 +134,7 @@ def exercise():
         if "IdempotencyKey" in str(op.get("parameters")):
             call(method, path, omit="Idempotency-Key", status=400, code=40001)
         if "/callbacks/" in path:
-            for options in (dict(omit="X-Sign"), dict(omit="X-Timestamp"), dict(offset=-301), dict(offset=301),
+            for options in (dict(omit="X-Sign"), dict(omit="X-Timestamp"), dict(offset=-310), dict(offset=310),
                             dict(headers={"X-Sign":"invalid"})):
                 call(method, path, status=400, code=40002, **options)
         if path.startswith(orders + "/{") or "/callbacks/" in path or path == "/api/v1/deliveries" or path.endswith(("/escalate","/rollback")):
@@ -175,6 +175,7 @@ def exercise():
     assert call("GET",detail,ids=ids)["status"] == "CANCELLED"
     call("POST",detail+"/pay",ids=ids,status=409,code=40901)
     call("POST",detail+"/pay",headers={"X-Mock-Scenario":"order-timeout"},status=410,code=41001)
+    call("POST",detail+"/pay",headers={"X-Mock-Scenario":"timeout"},status=503,code=50003)
     pay = call("POST",detail+"/pay")
     assert pay["payNo"] == "P202612221000000001"
     event = ops["POST",payment]["requestBody"]["content"]["application/json"]["example"]

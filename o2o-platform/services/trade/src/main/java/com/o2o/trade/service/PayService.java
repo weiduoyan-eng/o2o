@@ -28,12 +28,14 @@ public class PayService {
     private final JdbcTemplate jdbc;
     private final OrderExpireJob orderExpireJob;
     private final String appId;
+    private final com.o2o.common.SandboxChannels channels;
 
-    public PayService(JdbcTemplate jdbc, OrderExpireJob orderExpireJob,
+    public PayService(JdbcTemplate jdbc, OrderExpireJob orderExpireJob, com.o2o.common.SandboxChannels channels,
                       @Value("${o2o.wx.app-id:wx-app-mock-0001}") String appId) {
         this.jdbc = jdbc;
         this.orderExpireJob = orderExpireJob;
         this.appId = appId;
+        this.channels=channels;
     }
 
     public PayDataResponse pay(String orderNo, String channel, String userId) {
@@ -75,10 +77,12 @@ public class PayService {
             if (!"INIT".equals(payment.status())) {
                 throw new BizException(ErrorCode.INVALID_STATE_TRANSITION, "payment already " + payment.status());
             }
-            return response(payment);
+            return response(payment,order);
         }
 
-        String payNo = BusinessNumber.next("P");
+        String payNo = channels.enabled() ? "P"+java.util.UUID.nameUUIDFromBytes(
+                no.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString().replace("-","").substring(0,31)
+                : BusinessNumber.next("P");
         try {
             jdbc.update("INSERT INTO t_payment (id, pay_no, order_no, channel, amount, status, created_at) "
                             + "VALUES (?, ?, ?, 'WECHAT_PAY', ?, 'INIT', ?)",
@@ -86,11 +90,11 @@ public class PayService {
         } catch (DuplicateKeyException e) {
             List<PaymentRow> raced = findPayment(no);
             if (!raced.isEmpty()) {
-                return response(raced.get(0));
+                return response(raced.get(0),order);
             }
             throw e;
         }
-        return response(new PaymentRow(payNo, "INIT", now));
+        return response(new PaymentRow(payNo, "INIT", now),order);
     }
 
     private List<PaymentRow> findPayment(String orderNo) {
@@ -100,7 +104,15 @@ public class PayService {
                 orderNo);
     }
 
-    private PayDataResponse response(PaymentRow payment) {
+    private PayDataResponse response(PaymentRow payment, OrderRow order) {
+        if (channels.enabled()) {
+            var channel=channels.call("payment","prepay","payment:"+order.orderNo(),
+                    Map.of("orderNo",order.orderNo(),"payNo",payment.payNo(),"amount",order.payAmount().toPlainString()));
+            Map<String,String> params=new LinkedHashMap<>();
+            for (String field : List.of("appId","timeStamp","nonceStr","package","signType","paySign"))
+                params.put(field,com.o2o.common.SandboxChannels.requireText(channel,field));
+            return new PayDataResponse(payment.payNo(),params);
+        }
         Map<String, String> params = new LinkedHashMap<>();
         params.put("appId", appId);
         params.put("timeStamp", String.valueOf(payment.createdAt().atZone(ZoneId.systemDefault()).toEpochSecond()));

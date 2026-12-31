@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.10.0
+  version: 1.11.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。状态依赖样例由 tests/mock_acceptance.py 按业务顺序执行，联调说明见 docs/m10-delivery.md。
   contact:
     name: 乙方技术总包
@@ -336,6 +336,7 @@ paths:
       tags:
       - 位置与选仓
       summary: 经纬度逆地址解析
+      description: 测试环境地图适配超时可配置降级为手工填写地址，保留原坐标。
       parameters:
       - $ref: '#/components/parameters/Lng'
       - $ref: '#/components/parameters/Lat'
@@ -1497,6 +1498,7 @@ paths:
       tags:
       - 交易核心
       summary: 发起支付（返回小程序支付参数）
+      description: 测试环境预支付重试复用订单业务键，参数来自支付桥接端。
       parameters:
       - name: orderNo
         in: path
@@ -1828,7 +1830,7 @@ paths:
       tags:
       - 支付回调
       summary: 支付结果回调（验签 + 幂等）
-      description: 验签通过且金额一致后更新订单为 WAIT_ACCEPT 并下发配送单；重复回调返回成功。
+      description: 验签通过且金额一致后更新订单为 WAIT_ACCEPT 并下发配送单；重复回调返回成功。 支付成功后配送暂不可用时，保留支付成功状态，deliveryCreated 返回 false，HQ 可补发。
       security: []
       parameters:
       - $ref: '#/components/parameters/CallbackSign'
@@ -2053,7 +2055,7 @@ paths:
       - $ref: '#/components/parameters/IdempotencyKey'
       x-roles:
       - HQ
-      description: 允许角色为 HQ。
+      description: 允许角色为 HQ。 测试环境仅在主运力明确拒绝后尝试备用运力，超时重试复用原发单键。
   /api/v1/deliveries/{deliveryNo}/track:
     get:
       tags:
@@ -4116,7 +4118,7 @@ paths:
       x-roles:
       - HQ
       - WAREHOUSE
-      description: 允许角色为 HQ、WAREHOUSE。
+      description: 允许角色为 HQ、WAREHOUSE。 测试环境外呼需要完整号码，响应和落库号码脱敏。
   /api/v1/voice-calls/{id}:
     get:
       tags:

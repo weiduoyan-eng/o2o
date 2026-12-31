@@ -68,7 +68,7 @@ public class TradeController {
     public ApiResponse<Map<String, Object>> pay(@PathVariable String orderNo,
                                                  @RequestBody(required = false) Map<String, Object> body,
                                                  HttpServletRequest request) {
-        scenario.check(request, Scenario.ORDER_TIMEOUT, Scenario.STATE_CONFLICT);
+        scenario.check(request, Scenario.ORDER_TIMEOUT, Scenario.STATE_CONFLICT, Scenario.TIMEOUT, Scenario.UNAVAILABLE);
         if (body == null || body.get("channel") == null) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "channel is required");
         }

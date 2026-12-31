@@ -95,6 +95,11 @@ public class PaymentCallbackService {
         CallbackOutcome.verify(jdbc, logId);
     }
 
+    public boolean deliveryCreated(String payNo) {
+        Integer count=jdbc.queryForObject("SELECT COUNT(*) FROM t_callback_log WHERE callback_type='PAYMENT' AND pay_no=? AND status='APPLIED' AND delivery_no IS NOT NULL",Integer.class,payNo);
+        return count!=null && count>0;
+    }
+
     private void recordLog(String idemKey, String payNo, String orderNo, String result, String amount,
                            String sign, String status, String reason, String deliveryNo, String rawJson) {
         jdbc.update("INSERT INTO t_callback_log (id, callback_type, idem_key, pay_no, order_no, result, amount, "

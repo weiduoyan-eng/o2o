@@ -32,15 +32,17 @@ public class DeliveryTipService {
     private static final String STATUS_IN_SQL = "('CREATED','WAIT_ACCEPT','ACCEPTED','PICKING','WAIT_PICKUP','DELIVERING')";
 
     private final JdbcTemplate jdbc;
+    private final com.o2o.common.SandboxChannels channels;
     private final BigDecimal minAmount;
     private final BigDecimal maxAmount;
     private final BigDecimal maxTotalAmount;
 
-    public DeliveryTipService(JdbcTemplate jdbc,
+    public DeliveryTipService(JdbcTemplate jdbc, com.o2o.common.SandboxChannels channels,
                               @Value("${o2o.delivery.tip.min-amount:0.01}") String minAmount,
                               @Value("${o2o.delivery.tip.max-amount:5.00}") String maxAmount,
                               @Value("${o2o.delivery.tip.max-total:20.00}") String maxTotalAmount) {
         this.jdbc = jdbc;
+        this.channels=channels;
         this.minAmount = new BigDecimal(minAmount).setScale(2, RoundingMode.HALF_UP);
         this.maxAmount = new BigDecimal(maxAmount).setScale(2, RoundingMode.HALF_UP);
         this.maxTotalAmount = new BigDecimal(maxTotalAmount).setScale(2, RoundingMode.HALF_UP);
@@ -92,6 +94,12 @@ public class DeliveryTipService {
                             + ", current=" + currentTip.toPlainString() + ", requested=" + amount.toPlainString());
         }
 
+        if (channels.enabled()) {
+            if (key==null) throw new BizException(ErrorCode.INVALID_PARAMETER,"Sandbox tip needs an idempotency key");
+            var result=channels.call("delivery","tip","tip:"+key,
+                    java.util.Map.of("deliveryNo",no,"amount",amount.toPlainString()));
+            if (!result.path("accepted").asBoolean()) throw new BizException(ErrorCode.THIRD_PARTY_UNAVAILABLE);
+        }
         LocalDateTime now = LocalDateTime.now();
         int updated = jdbc.update(
                 "UPDATE t_delivery SET tip_amount = ?, updated_at = ? "

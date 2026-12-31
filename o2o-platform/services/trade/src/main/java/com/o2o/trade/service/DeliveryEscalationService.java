@@ -44,13 +44,15 @@ public class DeliveryEscalationService {
     private final BigDecimal escalationTipAmount;
     private final boolean voiceCallEnabled;
     private final boolean mockEnabled;
+    private final SandboxDelivery sandbox;
 
-    public DeliveryEscalationService(JdbcTemplate jdbc,
+    public DeliveryEscalationService(JdbcTemplate jdbc, SandboxDelivery sandbox,
                                      DeliveryTipService deliveryTipService, VoiceCallService calls,
                                      @Value("${o2o.delivery.escalation.tip-amount:2.00}") String escalationTipAmount,
                                      @Value("${o2o.delivery.escalation.voice-call-enabled:true}") boolean voiceCallEnabled,
                                      @Value("${o2o.mock.enabled:true}") boolean mockEnabled) {
         this.jdbc = jdbc;
+        this.sandbox=sandbox;
         this.calls = calls;
         this.deliveryTipService = deliveryTipService;
         this.escalationTipAmount = new BigDecimal(escalationTipAmount).setScale(2, RoundingMode.HALF_UP);
@@ -149,6 +151,7 @@ public class DeliveryEscalationService {
                     throw new BizException(ErrorCode.THIRD_PARTY_UNAVAILABLE,
                             "backup provider unavailable: " + providerAfter);
                 }
+                if (sandbox.enabled()) sandbox.switchProvider(no,providerBefore,providerAfter);
                 LocalDateTime now = LocalDateTime.now();
                 int updated = jdbc.update(
                         "UPDATE t_delivery SET provider = ?, attempts = attempts + 1, updated_at = ? "

@@ -23,7 +23,10 @@ public class PaymentCallbackApplyService {
     private final JdbcTemplate jdbc;
     private final StatusLogRecorder statusLogRecorder;
 
-    public PaymentCallbackApplyService(JdbcTemplate jdbc, StatusLogRecorder statusLogRecorder) {
+    private final SandboxDelivery sandbox;
+
+    public PaymentCallbackApplyService(JdbcTemplate jdbc, StatusLogRecorder statusLogRecorder, SandboxDelivery sandbox) {
+        this.sandbox=sandbox;
         this.jdbc = jdbc;
         this.statusLogRecorder = statusLogRecorder;
     }
@@ -96,14 +99,29 @@ public class PaymentCallbackApplyService {
         }
         jdbc.update("UPDATE t_inventory_reservation SET status='CONFIRMED' WHERE order_no=? AND status='RESERVED'", orderNo);
 
-        String deliveryNo = BusinessNumber.next("D");
-        jdbc.update("INSERT INTO t_delivery (id, delivery_no, order_no, provider, status, attempts, "
-                        + "fee, eta_minutes, eta_at, created_at) "
-                        + "VALUES (?, ?, ?, 'PAOTUI-A', 'WAIT_ACCEPT', 1, 5.00, 28, ?, ?)",
-                BusinessNumber.nextId(), deliveryNo, orderNo,
-                Timestamp.valueOf(now.plusMinutes(28)), Timestamp.valueOf(now));
-        statusLogRecorder.record(orderNo, "PENDING_PAY", "WAIT_ACCEPT", "SYSTEM",
-                "支付回调成功，配送单 " + deliveryNo + " 已下发");
+        String deliveryNo = null;
+        String provider = "PAOTUI-A";
+        int attempts = 1;
+        if (sandbox.enabled()) {
+            try {
+                var dispatched=sandbox.dispatch(orderNo,null);
+                deliveryNo=dispatched.no();
+                provider=dispatched.provider();
+                attempts=dispatched.attempts();
+            } catch (com.o2o.common.BizException unavailable) {
+                // Payment has already succeeded. HQ can safely retry dispatch on this order.
+            }
+        } else {
+            deliveryNo=BusinessNumber.next("D");
+        }
+        if (deliveryNo != null) {
+            jdbc.update("INSERT INTO t_delivery (id,delivery_no,order_no,provider,status,attempts,fee,eta_minutes,eta_at,created_at) "
+                            + "VALUES (?,?,?,?,'WAIT_ACCEPT',?,5.00,28,?,?)",
+                    BusinessNumber.nextId(),deliveryNo,orderNo,provider,attempts,
+                    Timestamp.valueOf(now.plusMinutes(28)),Timestamp.valueOf(now));
+        }
+        statusLogRecorder.record(orderNo,"PENDING_PAY","WAIT_ACCEPT","SYSTEM",
+                deliveryNo==null ? "支付成功，配送待补发" : "支付成功，配送单 "+deliveryNo+" 已下发");
         jdbc.update("UPDATE t_callback_log SET status = 'APPLIED', reason = 'ORDER_WAIT_ACCEPT', "
                         + "delivery_no = ?, raw_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                 deliveryNo, rawJson, logId);

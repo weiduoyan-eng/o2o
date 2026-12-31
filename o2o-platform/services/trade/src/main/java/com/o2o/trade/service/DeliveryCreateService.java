@@ -36,13 +36,15 @@ public class DeliveryCreateService {
     private final JdbcTemplate jdbc;
     private final int maxAttemptsPerProvider;
     private final boolean mockEnabled;
+    private final SandboxDelivery sandbox;
     private final String failProviderConfig;
 
-    public DeliveryCreateService(JdbcTemplate jdbc,
+    public DeliveryCreateService(JdbcTemplate jdbc, SandboxDelivery sandbox,
                                  @Value("${o2o.delivery.max-attempts-per-provider:2}") int maxAttemptsPerProvider,
                                  @Value("${o2o.mock.enabled:true}") boolean mockEnabled,
                                  @Value("${o2o.delivery.fail-provider:}") String failProviderConfig) {
         this.jdbc = jdbc;
+        this.sandbox=sandbox;
         this.maxAttemptsPerProvider = Math.max(1, maxAttemptsPerProvider);
         this.mockEnabled = mockEnabled;
         this.failProviderConfig = failProviderConfig == null ? "" : failProviderConfig.trim();
@@ -97,7 +99,11 @@ public class DeliveryCreateService {
         String chosenProvider = null;
         String lastReason = null;
 
-        for (String provider : chain) {
+        SandboxDelivery.Dispatch dispatch = sandbox.enabled() ? sandbox.dispatch(orderNo,providerParam) : null;
+        if (dispatch!=null) {
+            chosenProvider=dispatch.provider();
+            totalAttempts=dispatch.attempts();
+        } else for (String provider : chain) {
             for (int attempt = 1; attempt <= maxAttemptsPerProvider; attempt++) {
                 totalAttempts++;
                 String reason = simulateFailure(provider, failProvider);
@@ -123,7 +129,7 @@ public class DeliveryCreateService {
         int etaMinutes = estimateMinutes(request.getPickupAddress(), request.getDeliveryAddress());
         BigDecimal fee = estimateFee(request.getPickupAddress(), request.getDeliveryAddress());
         LocalDateTime now = LocalDateTime.now();
-        String deliveryNo = BusinessNumber.next("D");
+        String deliveryNo = dispatch==null ? BusinessNumber.next("D") : dispatch.no();
         jdbc.update("INSERT INTO t_delivery (id, delivery_no, order_no, provider, status, attempts, "
                         + "fee, eta_minutes, eta_at, created_at) VALUES (?, ?, ?, ?, 'WAIT_ACCEPT', ?, ?, ?, ?, ?)",
                 BusinessNumber.nextId(), deliveryNo, orderNo, chosenProvider, totalAttempts,

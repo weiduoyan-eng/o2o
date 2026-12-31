@@ -30,6 +30,6 @@ public class PaymentCallbackController {
             @RequestBody(required = false) PaymentCallbackRequest request) {
         paymentCallbackService.handle(sign, timestamp, request);
         boolean paid = "SUCCESS".equals(request.getResult());
-        return ApiResponse.ok(java.util.Map.of("received",true,"orderStatus", paid ? "WAIT_ACCEPT" : "PENDING_PAY", "deliveryCreated", paid));
+        return ApiResponse.ok(java.util.Map.of("received",true,"orderStatus", paid ? "WAIT_ACCEPT" : "PENDING_PAY", "deliveryCreated", paid && paymentCallbackService.deliveryCreated(request.getPayNo())));
     }
 }

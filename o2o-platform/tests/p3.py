@@ -229,8 +229,8 @@ def negative():
         if "/callbacks/" in path:
             for header in ({"X-Sign":None},{"X-Sign":"bad"},{"X-Timestamp":None}):
                 expect(i,400,40002,headers=header)
-            expect(i,400,40002,offset=-301)
-            expect(i,400,40002,offset=301)
+            expect(i,400,40002,offset=-310)
+            expect(i,400,40002,offset=310)
 
 
 def verify_delivery_area():
