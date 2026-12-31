@@ -74,13 +74,27 @@ public class MockData {
         );
     }
 
-    public Map<String, Object> referralBind() {
-        return map(
-                "bound", true,
-                "referrerId", "REF-SOUTH-001",
-                "bindTime", "2026-12-20 10:00:00",
-                "firstBind", true
-        );
+    private record Referral(String code,String time) {}
+    private final Map<String,Referral> referrals = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public Map<String,Object> bindReferral(String user,String input) {
+        var code=com.o2o.common.ReferralCode.normalize(input);
+        var candidate=new Referral(code,java.time.LocalDateTime.now().format(
+                java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        var existing=referrals.putIfAbsent(user,candidate);
+        var result=existing==null ? candidate : existing;
+        return map("bound",true,"referrerId",result.code,"bindTime",result.time,"firstBind",existing==null);
+    }
+
+    public void populateReferral(String user,Map<String,Object> result) {
+        var bound=referrals.get(user);
+        result.put("referrerId",bound==null ? null : bound.code);
+        result.put("bindTime",bound==null ? null : bound.time);
+    }
+
+    public String referralCode(String user) {
+        var bound=referrals.get(user);
+        return bound==null ? null : bound.code;
     }
 
     public Map<String, Object> poster() {

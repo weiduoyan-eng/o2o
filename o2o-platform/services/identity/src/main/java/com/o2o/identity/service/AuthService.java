@@ -51,17 +51,25 @@ public class AuthService {
             throw new BizException(ErrorCode.THIRD_PARTY_UNAVAILABLE, "wechat session invalid");
         }
 
-        User existing = findByOpenid(session.openid());
-        boolean isNewUser = existing == null;
-        User user = isNewUser ? createUser(session) : existing;
+        User user = findByOpenid(session.openid(), false);
+        boolean isNewUser = false;
+        if (user == null) {
+            try {
+                user = createUser(session);
+                isNewUser = true;
+            } catch (DuplicateKeyException concurrentLogin) {
+                // A locking read observes the winner even under MySQL REPEATABLE READ.
+                user = findByOpenid(session.openid(), true);
+                if (user == null) throw concurrentLogin;
+            }
+        }
 
         if (referrerId != null && !referrerId.isBlank()) {
             bindReferral(user.id(), referrerId, "SOLAR_CODE");
         }
 
         String token = jwtUtil.generate(String.valueOf(user.id()), Role.CONSUMER);
-        String displayUserId = "U" + LocalDateTime.now().format(ID_DATE)
-                + String.format("%04d", user.id());
+        String displayUserId = displayUserId(String.valueOf(user.id()));
         return new WxLoginResponse(token, expireSeconds, displayUserId, isNewUser);
     }
 
@@ -133,9 +141,13 @@ public class AuthService {
     }
 
     private ReferralInfo findReferral(Long userId) {
+        return findReferral(userId,false);
+    }
+
+    private ReferralInfo findReferral(Long userId, boolean lock) {
         try {
             return jdbc.queryForObject(
-                    "SELECT referrer_id, bind_time FROM t_referral WHERE user_id = ?",
+                    "SELECT referrer_id, bind_time FROM t_referral WHERE user_id = ?" + (lock ? " FOR UPDATE" : ""),
                     (rs, rowNum) -> {
                         Timestamp bindTime = rs.getTimestamp("bind_time");
                         return new ReferralInfo(rs.getString("referrer_id"),
@@ -158,17 +170,19 @@ public class AuthService {
 
     public String displayUserId(String rawId) {
         try {
-            return "U" + LocalDateTime.now().format(ID_DATE)
-                    + String.format("%04d", Long.parseLong(rawId));
+            long id = Long.parseLong(rawId);
+            var dates = jdbc.query("SELECT created_at FROM t_user WHERE id=?",
+                    (rs,row) -> rs.getTimestamp(1).toLocalDateTime(),id);
+            return dates.isEmpty() ? rawId : "U" + dates.get(0).format(ID_DATE) + String.format("%04d",id);
         } catch (NumberFormatException e) {
             return rawId;
         }
     }
 
-    private User findByOpenid(String openid) {
+    private User findByOpenid(String openid, boolean lock) {
         try {
             return jdbc.queryForObject(
-                    "SELECT id, openid, unionid, nickname, status FROM t_user WHERE openid = ?",
+                    "SELECT id, openid, unionid, nickname, status FROM t_user WHERE openid = ?" + (lock ? " FOR UPDATE" : ""),
                     (rs, rowNum) -> new User(rs.getLong("id"), rs.getString("openid"),
                             rs.getString("unionid"), rs.getString("nickname"), rs.getString("status")),
                     openid);
@@ -180,7 +194,7 @@ public class AuthService {
     private User createUser(WxAuthClient.WxSession session) {
         jdbc.update("INSERT INTO t_user(openid, unionid, nickname, status) VALUES(?,?,?,?)",
                 session.openid(), session.unionid(), "用户***", "NORMAL");
-        User created = findByOpenid(session.openid());
+        User created = findByOpenid(session.openid(),true);
         if (created == null) {
             throw new BizException(ErrorCode.INTERNAL_ERROR, "create user failed");
         }
@@ -203,23 +217,14 @@ public class AuthService {
      * 首次绑定终身有效；已绑定任何 referrerId 都直接返回，不覆盖。
      */
     private ReferralBinding bindReferral(Long userId, String referrerId, String source) {
-        ReferralInfo existing = findReferral(userId);
-        if (existing != null) {
-            return new ReferralBinding(false, existing.referrerId(), existing.bindTime());
-        }
-        try {
-            jdbc.update("INSERT INTO t_referral(user_id, referrer_id, source, bind_time, bind_type) "
-                            + "VALUES(?,?,?,CURRENT_TIMESTAMP,?)",
-                    userId, referrerId, source, "SILENT");
-        } catch (DuplicateKeyException e) {
-            // 并发首次绑定：唯一键冲突时回读已落库关系，按幂等返回
-            ReferralInfo raced = findReferral(userId);
-            if (raced != null) {
-                return new ReferralBinding(false, raced.referrerId(), raced.bindTime());
-            }
-            throw e;
-        }
-        ReferralInfo created = findReferral(userId);
+        referrerId = com.o2o.common.ReferralCode.normalize(referrerId);
+        var owner = jdbc.queryForList("SELECT id FROM t_user WHERE id=? FOR UPDATE",Long.class,userId);
+        if (owner.isEmpty()) throw new BizException(ErrorCode.NOT_FOUND,"User not found");
+        ReferralInfo existing = findReferral(userId,true);
+        if (existing != null) return new ReferralBinding(false,existing.referrerId(),existing.bindTime());
+        jdbc.update("INSERT INTO t_referral(user_id,referrer_id,source,bind_time,bind_type) "
+                + "VALUES(?,?,?,CURRENT_TIMESTAMP,?)",userId,referrerId,source,"SILENT");
+        ReferralInfo created = findReferral(userId,true);
         return new ReferralBinding(true, created.referrerId(), created.bindTime());
     }
 

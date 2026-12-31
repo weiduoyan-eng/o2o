@@ -1,13 +1,13 @@
 # P4 MySQL + Redis
 
-516 HTTP requests across 5 JVMs. Expected negative responses are included.
+534 HTTP requests across 5 JVMs. Expected negative responses are included.
 
 | # | Service | Operation | 200 | 4xx | 503 | Result |
 |---|---|---|---:|---:|---:|---|
-|1|identity|`POST /api/v1/auth/wx-login`|2|3|0|PASS|
+|1|identity|`POST /api/v1/auth/wx-login`|5|3|0|PASS|
 |2|identity|`POST /api/v1/auth/refresh`|1|4|0|PASS|
-|3|identity|`GET /api/v1/users/me`|4|1|0|PASS|
-|4|identity|`POST /api/v1/referral/bind`|3|4|0|PASS|
+|3|identity|`GET /api/v1/users/me`|7|1|0|PASS|
+|4|identity|`POST /api/v1/referral/bind`|9|4|0|PASS|
 |5|identity|`POST /api/v1/referral/poster`|2|4|0|PASS|
 |6|geo|`GET /api/v1/geo/reverse`|1|1|0|PASS|
 |7|geo|`GET /api/v1/warehouses/route`|3|4|0|PASS|
@@ -23,11 +23,11 @@
 |17|catalog|`POST /api/v1/cart/topup-suggest`|4|3|0|PASS|
 |18|catalog|`POST /api/v1/greeting-cards`|3|6|0|PASS|
 |19|trade, trade2|`POST /api/v1/orders/precheck`|7|7|0|PASS|
-|20|trade, trade2|`POST /api/v1/orders`|47|25|1|PASS|
+|20|trade, trade2|`POST /api/v1/orders`|49|25|1|PASS|
 |21|trade|`GET /api/v1/orders`|1|1|0|PASS|
-|22|trade, trade2|`GET /api/v1/orders/{orderNo}`|9|2|0|PASS|
+|22|trade, trade2|`GET /api/v1/orders/{orderNo}`|11|2|0|PASS|
 |23|trade, trade2|`POST /api/v1/orders/{orderNo}/pay`|4|4|0|PASS|
-|24|trade, trade2|`POST /api/v1/orders/{orderNo}/cancel`|12|3|0|PASS|
+|24|trade, trade2|`POST /api/v1/orders/{orderNo}/cancel`|14|3|0|PASS|
 |25|trade|`POST /api/v1/orders/{orderNo}/refund`|3|4|0|PASS|
 |26|trade, trade2|`POST /api/v1/orders/{orderNo}/confirm-receipt`|8|5|0|PASS|
 |27|trade|`GET /api/v1/orders/{orderNo}/status-log`|1|2|0|PASS|

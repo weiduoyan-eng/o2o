@@ -21,6 +21,8 @@ public class OrderDetailResponse {
     private final String deliveryNo;
     private final Integer etaMinutes;
     private final String snapshotId;
+    private final String referrerId;
+    public String getReferrerId() { return referrerId; }
     private final SplitRatio splitRatio;
     private final Map<String, Object> address;
     private final String greetingCard;
@@ -31,7 +33,7 @@ public class OrderDetailResponse {
     public OrderDetailResponse(String orderNo, String status, String statusText,
                                String amount, String deliveryFee, String discount, String payAmount,
                                String payExpireAt, String warehouseId, String deliveryNo, Integer etaMinutes,
-                               String snapshotId, SplitRatio splitRatio, Map<String, Object> address,
+                               String snapshotId, String referrerId, SplitRatio splitRatio, Map<String, Object> address,
                                String greetingCard, String cancelReason, List<DetailItem> items, String createdAt) {
         this.orderNo = orderNo;
         this.status = status;
@@ -45,6 +47,7 @@ public class OrderDetailResponse {
         this.deliveryNo = deliveryNo;
         this.etaMinutes = etaMinutes;
         this.snapshotId = snapshotId;
+        this.referrerId = referrerId;
         this.splitRatio = splitRatio;
         this.address = address;
         this.greetingCard = greetingCard;

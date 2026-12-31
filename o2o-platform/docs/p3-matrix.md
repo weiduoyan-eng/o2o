@@ -4,10 +4,10 @@
 
 |序号|真实服务|方法与路径|真实请求数|Mock 请求数|契约校验|字段路径|
 |---|---|---|---:|---:|---|---|
-|1|identity|`POST /api/v1/auth/wx-login`|4|4|通过|一致|
+|1|identity|`POST /api/v1/auth/wx-login`|7|7|通过|一致|
 |2|identity|`POST /api/v1/auth/refresh`|5|5|通过|一致|
-|3|identity|`GET /api/v1/users/me`|3|3|通过|一致|
-|4|identity|`POST /api/v1/referral/bind`|6|6|通过|一致|
+|3|identity|`GET /api/v1/users/me`|6|6|通过|一致|
+|4|identity|`POST /api/v1/referral/bind`|12|12|通过|一致|
 |5|identity|`POST /api/v1/referral/poster`|5|5|通过|一致|
 |6|geo|`GET /api/v1/geo/reverse`|2|2|通过|一致|
 |7|geo|`GET /api/v1/warehouses/route`|7|7|通过|一致|
@@ -23,11 +23,11 @@
 |17|catalog|`POST /api/v1/cart/topup-suggest`|5|5|通过|一致|
 |18|catalog|`POST /api/v1/greeting-cards`|9|9|通过|一致|
 |19|trade|`POST /api/v1/orders/precheck`|9|9|通过|一致|
-|20|trade|`POST /api/v1/orders`|32|31|通过|一致|
+|20|trade|`POST /api/v1/orders`|34|33|通过|一致|
 |21|trade|`GET /api/v1/orders`|2|2|通过|一致|
-|22|trade|`GET /api/v1/orders/{orderNo}`|9|10|通过|一致|
+|22|trade|`GET /api/v1/orders/{orderNo}`|11|12|通过|一致|
 |23|trade|`POST /api/v1/orders/{orderNo}/pay`|5|6|通过|一致|
-|24|trade|`POST /api/v1/orders/{orderNo}/cancel`|9|9|通过|一致|
+|24|trade|`POST /api/v1/orders/{orderNo}/cancel`|11|11|通过|一致|
 |25|trade|`POST /api/v1/orders/{orderNo}/refund`|6|6|通过|一致|
 |26|trade|`POST /api/v1/orders/{orderNo}/confirm-receipt`|7|7|通过|一致|
 |27|trade|`GET /api/v1/orders/{orderNo}/status-log`|3|3|通过|一致|

@@ -43,7 +43,7 @@ public class OrderDetailService {
         String no = orderNo.trim();
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT o.order_no, o.user_id, o.warehouse_id, o.status, o.amount, o.delivery_fee, o.discount, "
-                        + "o.pay_amount, o.pay_expire_at, o.address_json, o.greeting_card, o.cancel_reason, o.created_at, "
+                        + "o.pay_amount, o.referrer_id, o.pay_expire_at, o.address_json, o.greeting_card, o.cancel_reason, o.created_at, "
                         + "s.snapshot_no FROM t_order o LEFT JOIN t_order_snapshot s ON s.order_no = o.order_no "
                         + "WHERE o.order_no = ? AND o.user_id = ?",
                 no, userId);
@@ -68,7 +68,7 @@ public class OrderDetailService {
                 money(decimal(row.get("amount"))), money(decimal(row.get("delivery_fee"))),
                 money(decimal(row.get("discount"))), money(decimal(row.get("pay_amount"))),
                 formatTs(row.get("pay_expire_at")), str(row.get("warehouse_id")),
-                str(delivery.get("delivery_no")), eta, str(row.get("snapshot_no")), SplitRatio.FIXED,
+                str(delivery.get("delivery_no")), eta, str(row.get("snapshot_no")), str(row.get("referrer_id")), SplitRatio.FIXED,
                 parseAddress(str(row.get("address_json"))),
                 str(row.get("greeting_card")), str(row.get("cancel_reason")),
                 items, formatTs(row.get("created_at")));

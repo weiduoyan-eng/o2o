@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.8.0
+  version: 1.9.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。详见配套 HTML。
   contact:
     name: 乙方技术总包
@@ -59,7 +59,8 @@ paths:
                   description: 微信 wx.login 凭证
                 referrerId:
                   type: string
-                  description: 太阳码参数，首次进入静默绑定
+                  maxLength: 64
+                  description: 扫码推广参数。首次绑定后重新登录不会覆盖
             example:
               code: demo
       responses:
@@ -218,7 +219,8 @@ paths:
               properties:
                 referrerId:
                   type: string
-                  description: 分仓/异业门店/市场部推广码
+                  maxLength: 64
+                  description: 分仓或推广方的推广码，去除首尾空白，首次绑定后保留原码与时间
                 source:
                   type: string
                   enum:
@@ -5479,6 +5481,10 @@ components:
         etaMinutes:
           type: integer
           nullable: true
+        referrerId:
+          type: string
+          nullable: true
+          description: 下单时固化的推广码。下单后首次绑定不会回填历史订单。
         greetingCard:
           type: string
           nullable: true

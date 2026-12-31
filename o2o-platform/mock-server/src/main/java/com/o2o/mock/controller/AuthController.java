@@ -23,16 +23,7 @@ import java.util.Map;
 public class AuthController {
 
     private final MockData data;
-    private final Map<String, Map<String,Object>> bindings = new java.util.concurrent.ConcurrentHashMap<>();
-
-    private Map<String,Object> bindOnce(String user, Object referrer) {
-        return bindings.computeIfAbsent(user, id -> {
-            var result = data.referralBind();
-            result.put("referrerId", referrer);
-            result.put("bindTime", java.time.LocalDateTime.now().toString());
-            return result;
-        });
-    }
+    private final Map<String,String> accounts = new java.util.concurrent.ConcurrentHashMap<>();
     private final ScenarioHelper scenario;
     private final JwtUtil jwtUtil;
 
@@ -50,7 +41,13 @@ public class AuthController {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "code is required");
         }
         Map<String, Object> result = new LinkedHashMap<>(data.loginData());
-        if (body.containsKey("referrerId")) bindOnce(MockData.DEMO_USER_ID, body.get("referrerId"));
+        String code=body.get("code").toString();
+        String candidate="U-"+java.util.UUID.randomUUID();
+        String existing=accounts.putIfAbsent(code,candidate);
+        String user=existing==null ? candidate : existing;
+        result.put("userId",user);
+        result.put("isNewUser",existing==null);
+        if (body.get("referrerId") instanceof String referrer && !referrer.isBlank()) data.bindReferral(user,referrer);
         result.put("token", jwtUtil.generate(String.valueOf(result.get("userId")), Role.CONSUMER));
         return ApiResponse.ok(result);
     }
@@ -68,11 +65,7 @@ public class AuthController {
     public ApiResponse<Map<String, Object>> me() {
         var result = data.userProfile();
         result.put("userId", UserContext.userId());
-        var binding = bindings.get(UserContext.userId());
-        if (binding != null) {
-            result.put("referrerId",binding.get("referrerId"));
-            result.put("bindTime",binding.get("bindTime"));
-        }
+        data.populateReferral(UserContext.userId(),result);
         return ApiResponse.ok(result);
     }
 
@@ -83,7 +76,7 @@ public class AuthController {
         if (body == null || body.get("referrerId") == null) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "referrerId is required");
         }
-        return ApiResponse.ok(bindOnce(UserContext.userId(), body.get("referrerId")));
+        return ApiResponse.ok(data.bindReferral(UserContext.userId(),body.get("referrerId").toString()));
     }
 
     @PostMapping("/referral/poster")

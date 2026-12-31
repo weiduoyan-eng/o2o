@@ -282,6 +282,41 @@ def storefront():
     expect(24,200,0,ids=dict(orderNo=order["orderNo"]))
 
 
+def referral_flow(shared):
+    code="m09-"+uuid.uuid4().hex
+    login=expect(1,200,0,body=dict(code=code))
+    tokens["REF_TEST"]=login["token"]
+    role="REF_TEST"
+    blank=expect(3,200,0,role=role)
+    assert blank["referrerId"] is None and blank["bindTime"] is None
+    loc=dict(lng=113.95,lat=22.54)
+    order=dict(warehouseId="1001",items=[dict(skuId="SKU-1001-01",qty=1)],
+        address=dict(receiver="test",phone="13800000000",detail="test",location=loc))
+    history=expect(20,200,0,body=order,role=role)["orderNo"]
+    def scan(i):
+        return expect(4,200,0,body=dict(referrerId=f" REF-{i} ",source="POSTER"),role=role)
+    with ThreadPoolExecutor(6) as pool:
+        bindings=list(pool.map(scan,range(6)))
+    assert sum(r["firstBind"] for r in bindings)==1,bindings
+    winner=bindings[0]["referrerId"]
+    assert winner.startswith("REF-")
+    assert all((r["referrerId"],r["bindTime"])==(winner,bindings[0]["bindTime"]) for r in bindings)
+    for new_login in (dict(code=code),dict(code=code,referrerId="NEW-SCAN")):
+        refreshed=expect(1,200,0,body=new_login)
+        assert not refreshed["isNewUser"] and refreshed["userId"]==login["userId"]
+        tokens[role]=refreshed["token"]
+        profile=expect(3,200,0,role=role)
+        assert (profile["referrerId"],profile["bindTime"])==(winner,bindings[0]["bindTime"])
+    assert expect(22,200,0,role=role,ids=dict(orderNo=history))["referrerId"] is None
+    expect(24,200,0,role=role,ids=dict(orderNo=history))
+    fresh=expect(20,200,0,role=role,body=order)["orderNo"]
+    snap=expect(22,200,0,role=role,ids=dict(orderNo=fresh))["referrerId"]
+    assert snap==(winner if shared or mock_mode else None)
+    expect(24,200,0,role=role,ids=dict(orderNo=fresh))
+    if shared:
+        return history,fresh,winner
+
+
 def run(shared=False):
     loc = dict(lng=113.95,lat=22.54)
     addr = dict(receiver="test",phone="13800000000",detail="test",location=loc)
@@ -294,6 +329,8 @@ def run(shared=False):
     original = outputs[4]["referrerId"]
     assert expect(4,200,0,role="LOGIN",body={"referrerId":"NEW"})["referrerId"] == original
     assert expect(3,200,0,role="LOGIN")["referrerId"] == original
+    global referral_evidence
+    referral_evidence=referral_flow(shared)
     call(6,query=loc)
     call(7,query=dict(loc,skuIds="SKU-1001-01"))
     call(8,query=loc)

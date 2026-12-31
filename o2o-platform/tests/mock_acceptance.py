@@ -168,7 +168,9 @@ def exercise():
     assert call("POST", orders, headers=key, actor=other)["orderNo"] != ids["orderNo"]
     call("GET", detail, ids=ids, actor=other, status=404, code=40401)
     saved = call("POST", bind, headers=key)
-    assert saved == call("POST", bind, headers=key) == call("POST", bind, payload={"referrerId":"other"})
+    assert saved == call("POST", bind, headers=key)
+    again = call("POST", bind, payload={"referrerId":"other"})
+    assert again == dict(saved,firstBind=False)
     call("POST", detail+"/cancel", ids=ids)
     assert call("GET",detail,ids=ids)["status"] == "CANCELLED"
     call("POST",detail+"/pay",ids=ids,status=409,code=40901)

@@ -533,6 +533,11 @@ def verify_shared(db):
     verify_admin(db)
     verify_gift(db)
     verify_fulfillment(db)
+    old,new,winner=p3.referral_evidence
+    assert db.query(f"SELECT referrer_id IS NULL FROM t_order WHERE order_no='{old}'")=="1"
+    assert db.query(f"SELECT o.referrer_id FROM t_order o JOIN t_referral r ON CAST(r.user_id AS CHAR)=o.user_id "
+                    f"WHERE o.order_no='{new}' AND o.referrer_id=r.referrer_id")==winner
+    print("PASS M09 concurrent binding, login continuity and immutable order snapshot",flush=True)
 
 
 def matrix():

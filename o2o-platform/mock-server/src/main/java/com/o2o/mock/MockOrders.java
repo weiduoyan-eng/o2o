@@ -85,6 +85,7 @@ public class MockOrders {
         row.put("snapshotId","SNAP-" + id);
         for (String key : List.of("warehouseId","address","items","greetingCard"))
             if (input.containsKey(key)) row.put(key, input.get(key));
+        row.put("referrerId",data.referralCode(UserContext.userId()));
         owners.put(id, UserContext.userId());
         register(id, row);
         return summary(row);
@@ -130,6 +131,7 @@ public class MockOrders {
         detail.putIfAbsent("deliveryNo", null);
         detail.putIfAbsent("etaMinutes", null);
         detail.putIfAbsent("greetingCard", null);
+        detail.putIfAbsent("referrerId", null);
         detail.putIfAbsent("cancelReason", null);
         var items = new ArrayList<Map<String,Object>>();
         for (Object raw : (List<?>) detail.get("items")) {
