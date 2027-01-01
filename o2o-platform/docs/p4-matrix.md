@@ -1,6 +1,6 @@
 # P4 MySQL + Redis
 
-538 HTTP requests across 5 JVMs. Expected negative responses are included.
+565 HTTP requests across 5 JVMs. Expected negative responses are included.
 
 | # | Service | Operation | 200 | 4xx | 503 | Result |
 |---|---|---|---:|---:|---:|---|
@@ -19,25 +19,25 @@
 |13|catalog|`GET /api/v1/banners`|2|0|0|PASS|
 |14|catalog|`GET /api/v1/products`|15|0|0|PASS|
 |15|catalog|`GET /api/v1/products/{id}`|3|0|0|PASS|
-|16|catalog|`GET /api/v1/products/{id}/stock`|17|1|0|PASS|
+|16|catalog|`GET /api/v1/products/{id}/stock`|20|1|0|PASS|
 |17|catalog|`POST /api/v1/cart/topup-suggest`|4|3|0|PASS|
 |18|catalog|`POST /api/v1/greeting-cards`|3|6|0|PASS|
 |19|trade, trade2|`POST /api/v1/orders/precheck`|7|7|0|PASS|
-|20|trade, trade2|`POST /api/v1/orders`|49|25|1|PASS|
+|20|trade, trade2|`POST /api/v1/orders`|51|25|1|PASS|
 |21|trade|`GET /api/v1/orders`|1|1|0|PASS|
-|22|trade, trade2|`GET /api/v1/orders/{orderNo}`|11|2|0|PASS|
-|23|trade, trade2|`POST /api/v1/orders/{orderNo}/pay`|4|4|0|PASS|
-|24|trade, trade2|`POST /api/v1/orders/{orderNo}/cancel`|14|3|0|PASS|
-|25|trade|`POST /api/v1/orders/{orderNo}/refund`|3|4|0|PASS|
-|26|trade, trade2|`POST /api/v1/orders/{orderNo}/confirm-receipt`|8|5|0|PASS|
+|22|trade, trade2|`GET /api/v1/orders/{orderNo}`|12|2|0|PASS|
+|23|trade, trade2|`POST /api/v1/orders/{orderNo}/pay`|6|5|0|PASS|
+|24|trade, trade2|`POST /api/v1/orders/{orderNo}/cancel`|14|6|0|PASS|
+|25|trade|`POST /api/v1/orders/{orderNo}/refund`|4|4|0|PASS|
+|26|trade, trade2|`POST /api/v1/orders/{orderNo}/confirm-receipt`|9|5|0|PASS|
 |27|trade|`GET /api/v1/orders/{orderNo}/status-log`|1|2|0|PASS|
-|28|trade, trade2|`POST /api/v1/callbacks/payment`|6|10|0|PASS|
-|29|trade, trade2|`POST /api/v1/callbacks/refund`|8|11|0|PASS|
+|28|trade, trade2|`POST /api/v1/callbacks/payment`|7|11|0|PASS|
+|29|trade, trade2|`POST /api/v1/callbacks/refund`|10|11|0|PASS|
 |30|trade, trade2|`POST /api/v1/deliveries`|4|7|0|PASS|
-|31|trade, trade2|`GET /api/v1/deliveries/{deliveryNo}/track`|6|2|0|PASS|
+|31|trade, trade2|`GET /api/v1/deliveries/{deliveryNo}/track`|7|2|0|PASS|
 |32|trade|`POST /api/v1/deliveries/{deliveryNo}/tip`|1|5|0|PASS|
 |33|trade, trade2|`POST /api/v1/deliveries/{deliveryNo}/escalate`|16|7|0|PASS|
-|34|trade|`POST /api/v1/callbacks/delivery`|18|9|0|PASS|
+|34|trade, trade2|`POST /api/v1/callbacks/delivery`|26|9|0|PASS|
 |35|trade|`GET /api/v1/settlements/ledger`|3|2|0|PASS|
 |36|trade|`GET /api/v1/settlements/summary`|4|2|0|PASS|
 |37|trade|`GET /api/v1/settlements/statements`|3|2|0|PASS|

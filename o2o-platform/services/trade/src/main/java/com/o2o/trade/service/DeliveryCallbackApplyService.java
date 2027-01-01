@@ -121,7 +121,7 @@ public class DeliveryCallbackApplyService {
                 reason, orderNo, rawJson, logId);
     }
 
-    private static boolean canTransition(String current, String target) {
+    static boolean canTransition(String current, String target) {
         if (TERMINAL.contains(current)) {
             return false;
         }

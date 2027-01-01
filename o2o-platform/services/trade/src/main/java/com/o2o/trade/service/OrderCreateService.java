@@ -128,8 +128,9 @@ public class OrderCreateService {
         }
         amount = amount.setScale(2, RoundingMode.HALF_UP);
 
+        var stockOrder = new java.util.TreeMap<>(qtyBySku);
         // 原子预占库存：条件更新失败即回滚整个事务，抛 40902
-        for (Map.Entry<String, Integer> entry : qtyBySku.entrySet()) {
+        for (Map.Entry<String, Integer> entry : stockOrder.entrySet()) {
             int updated = jdbc.update(
                     "UPDATE t_inventory SET available = available - ?, locked = locked + ?, version = version + 1 "
                             + "WHERE warehouse_id = ? AND sku_id = ? AND available >= ?",

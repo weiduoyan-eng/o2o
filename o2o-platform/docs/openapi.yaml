@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.11.0
+  version: 1.12.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。状态依赖样例由 tests/mock_acceptance.py 按业务顺序执行，联调说明见 docs/m10-delivery.md。
   contact:
     name: 乙方技术总包
@@ -1569,7 +1569,8 @@ paths:
     post:
       tags:
       - 交易核心
-      summary: 取消订单（原子释放库存预占）
+      summary: 取消待支付订单并释放库存预占
+      description: 仅待支付订单可取消，已支付订单需申请退款。超时关闭后再次取消返回 41001。
       parameters:
       - name: orderNo
         in: path

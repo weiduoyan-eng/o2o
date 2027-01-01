@@ -74,7 +74,7 @@ public class PaymentCallbackApplyService {
             return;
         }
         int updated = jdbc.update(
-                "UPDATE t_order SET status = 'WAIT_ACCEPT', paid_at = ? WHERE order_no = ? AND status = 'PENDING_PAY'",
+                "UPDATE t_order SET status = 'WAIT_ACCEPT', paid_at = ? WHERE order_no = ? AND status = 'PENDING_PAY' AND pay_expire_at > CURRENT_TIMESTAMP",
                 Timestamp.valueOf(paidAt), orderNo);
         if (updated != 1) {
             markIgnored(logId, "ORDER_STATE_NOT_PENDING_PAY", rawJson);

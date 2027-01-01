@@ -3,7 +3,6 @@ package com.o2o.trade.service;
 import com.o2o.common.BizException;
 import com.o2o.common.ErrorCode;
 import com.o2o.trade.dto.PayDataResponse;
-import com.o2o.trade.job.OrderExpireJob;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,14 +25,14 @@ import java.util.Map;
 public class PayService {
 
     private final JdbcTemplate jdbc;
-    private final OrderExpireJob orderExpireJob;
+    private final OrderCancelTxService expiry;
     private final String appId;
     private final com.o2o.common.SandboxChannels channels;
 
-    public PayService(JdbcTemplate jdbc, OrderExpireJob orderExpireJob, com.o2o.common.SandboxChannels channels,
+    public PayService(JdbcTemplate jdbc, OrderCancelTxService expiry, com.o2o.common.SandboxChannels channels,
                       @Value("${o2o.wx.app-id:wx-app-mock-0001}") String appId) {
         this.jdbc = jdbc;
-        this.orderExpireJob = orderExpireJob;
+        this.expiry = expiry;
         this.appId = appId;
         this.channels=channels;
     }
@@ -51,9 +50,9 @@ public class PayService {
         String no = orderNo.trim();
 
         List<OrderRow> orders = jdbc.query(
-                "SELECT order_no, status, pay_amount, pay_expire_at FROM t_order WHERE order_no = ? AND user_id = ?",
+                "SELECT order_no, status, pay_amount, pay_expire_at, cancel_reason FROM t_order WHERE order_no = ? AND user_id = ?",
                 (rs, n) -> new OrderRow(rs.getString("order_no"), rs.getString("status"),
-                        rs.getBigDecimal("pay_amount"), rs.getTimestamp("pay_expire_at")),
+                        rs.getBigDecimal("pay_amount"), rs.getTimestamp("pay_expire_at"),rs.getString("cancel_reason")),
                 no, userId);
         if (orders.isEmpty()) {
             throw new BizException(ErrorCode.NOT_FOUND, "order not found: " + no);
@@ -61,9 +60,11 @@ public class PayService {
         OrderRow order = orders.get(0);
         LocalDateTime now = LocalDateTime.now();
 
+        if ("CANCELLED".equals(order.status()) && "PAY_TIMEOUT".equals(order.cancelReason()))
+            throw new BizException(ErrorCode.ORDER_TIMEOUT_CLOSED);
         if ("PENDING_PAY".equals(order.status())
                 && order.payExpireAt() != null && !order.payExpireAt().toLocalDateTime().isAfter(now)) {
-            orderExpireJob.releaseExpiredOrders();
+            expiry.expire(no);
             throw new BizException(ErrorCode.ORDER_TIMEOUT_CLOSED,
                     "ORDER_TIMEOUT_CLOSED: pay expired, order cancelled and stock released");
         }
@@ -123,6 +124,6 @@ public class PayService {
         return new PayDataResponse(payment.payNo(), params);
     }
 
-    private record OrderRow(String orderNo, String status, BigDecimal payAmount, Timestamp payExpireAt) {}
+    private record OrderRow(String orderNo, String status, BigDecimal payAmount, Timestamp payExpireAt, String cancelReason) {}
     private record PaymentRow(String payNo, String status, LocalDateTime createdAt) {}
 }

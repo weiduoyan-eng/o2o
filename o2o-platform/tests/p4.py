@@ -426,6 +426,64 @@ def verify_admin(db):
     print("PASS M05 warehouse isolation, concurrent versioned inventory and shared audit",flush=True)
 
 
+def verify_critical_lifecycle(db):
+    expect=p3.expect
+    loc=dict(lng=113.95,lat=22.54)
+    checkout=dict(warehouseId="1001",items=[dict(skuId="SKU-1001-01",qty=1)],
+                  address=dict(receiver="test",phone="13800000000",detail="test",location=loc))
+    def new_order():
+        order=expect(20,200,0,body=checkout)
+        ids=dict(orderNo=order["orderNo"])
+        payment=expect(23,200,0,ids=ids)
+        return ids,dict(orderNo=ids["orderNo"],payNo=payment["payNo"],amount=order["payAmount"],result="SUCCESS")
+
+    before=stock("1001")
+    ids,event=new_order()
+    no=ids["orderNo"]
+    db.query(f"UPDATE t_order SET pay_expire_at=NOW()-INTERVAL 10 SECOND WHERE order_no='{no}'")
+    expect(23,410,41001,ids=ids,target="trade2")
+    assert stock("1001")==before
+    assert db.query(f"SELECT status FROM t_payment WHERE order_no='{no}'")=="CLOSED"
+    assert db.query(f"SELECT status FROM t_inventory_reservation WHERE order_no='{no}'")=="RELEASED"
+    expect(28,409,40901,body=event)
+    expect(24,410,41001,ids=ids)
+
+    ids,event=new_order()
+    no=ids["orderNo"]
+    from threading import Barrier
+    barrier=Barrier(2)
+    def compete(kind):
+        barrier.wait(timeout=5)
+        return p3.request(28,body=event,target="trade") if kind==0 else p3.request(24,ids=ids,target="trade2")
+    with ThreadPoolExecutor(2) as pool:
+        paid,cancelled=list(pool.map(compete,(0,1)))
+    assert sorted((status,result["code"]) for status,result in (paid,cancelled))==[(200,0),(409,40901)]
+    if cancelled[0]==200:
+        assert stock("1001")==before
+        assert db.query(f"SELECT status FROM t_payment WHERE order_no='{no}'")=="CLOSED"
+        assert db.query(f"SELECT COUNT(*) FROM t_delivery WHERE order_no='{no}'")=="0"
+        ids,event=new_order()
+        no=ids["orderNo"]
+        expect(28,200,0,body=event)
+    assert stock("1001")== (before[0]-1,before[1])
+    expect(24,409,40901,ids=ids,target="trade2")
+    detail=expect(22,200,0,ids=ids)
+    did=dict(deliveryNo=detail["deliveryNo"])
+    for state in ("ACCEPTED","PICKED","DELIVERING","SIGNED"):
+        body=dict(did,status=state)
+        expect(34,200,0,body=body)
+        expect(34,200,0,body=body,target="trade2")
+    assert expect(31,200,0,ids=did,role="LOGIN")["remainSeconds"]==0
+    assert expect(26,200,0,ids=ids,role="LOGIN",target="trade2")["ledgerCount"]==3
+    assert db.query(f"SELECT COUNT(*)=3 AND SUM(amount)=29.90 FROM t_settlement_ledger WHERE order_no='{no}'")=="1"
+    refund=expect(25,200,0,ids=ids,body=dict(reason="M12 fulfillment",amount="10.01"))
+    callback=dict(orderNo=no,refundNo=refund["refundNo"],amount="10.01",result="SUCCESS")
+    assert expect(29,200,0,body=callback)==expect(29,200,0,body=callback,target="trade2")
+    assert db.query(f"SELECT SUM(reversed_amount),SUM(amount-reversed_amount) FROM t_settlement_ledger WHERE order_no='{no}'")=="10.01\t19.89"
+    assert db.query(f"SELECT STATUS FROM t_order WHERE order_no='{no}'")=="REFUNDED"
+    print("PASS M12 expiration, payment/cancel race, delivery, settlement and refund E2E",flush=True)
+
+
 def verify_shared(db):
     expect = p3.expect
     loc = dict(lng=113.95,lat=22.54)
@@ -541,6 +599,7 @@ def verify_shared(db):
     verify_admin(db)
     verify_gift(db)
     verify_fulfillment(db)
+    verify_critical_lifecycle(db)
     old,new,winner=p3.referral_evidence
     assert db.query(f"SELECT referrer_id IS NULL FROM t_order WHERE order_no='{old}'")=="1"
     assert db.query(f"SELECT o.referrer_id FROM t_order o JOIN t_referral r ON CAST(r.user_id AS CHAR)=o.user_id "
