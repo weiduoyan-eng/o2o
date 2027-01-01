@@ -93,6 +93,7 @@ public class RefundCallbackService {
             log.error("refund callback apply failed: refundNo={} orderNo={}", refundNo, orderNo, e);
             jdbc.update("UPDATE t_callback_log SET idem_key = NULL, status = 'ERROR', reason = ?, updated_at = CURRENT_TIMESTAMP "
                     + "WHERE id = ?", "EXCEPTION: " + e.getClass().getSimpleName(), logId);
+            if (e instanceof BizException known) throw known;
             throw new BizException(ErrorCode.INTERNAL_ERROR);
         }
         CallbackOutcome.verify(jdbc, logId);

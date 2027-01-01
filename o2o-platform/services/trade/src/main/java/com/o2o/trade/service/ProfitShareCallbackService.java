@@ -61,7 +61,7 @@ public class ProfitShareCallbackService {
             throw new BizException(ErrorCode.INVALID_PARAMETER);
         }
 
-        String idemKey = "PROFIT_SHARE:" + shareNo + ":" + orderNo + ":" + result + ":" + digest;
+        String idemKey = "PROFIT_SHARE:" + shareNo + ":" + orderNo + ":" + result;
         long logId = BusinessNumber.nextId();
         try {
             int inserted = jdbc.update(

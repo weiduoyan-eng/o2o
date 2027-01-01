@@ -15,10 +15,12 @@ import java.util.*;
 public class SettlementBook {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final MerchantShareChannel channel;
 
-    public SettlementBook(JdbcTemplate jdbc, ObjectMapper mapper) {
+    public SettlementBook(JdbcTemplate jdbc, ObjectMapper mapper, MerchantShareChannel channel) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+        this.channel=channel;
     }
 
     private record Entry(String party, BigDecimal ratio, BigDecimal amount, BigDecimal reversed,
@@ -94,6 +96,7 @@ public class SettlementBook {
         if (!"BALANCED".equals(validation)) throw new BizException(ErrorCode.INVALID_STATE_TRANSITION,validation);
         var ratios = SettlementMath.snapshot(mapper,order.snapshot);
         var amounts = SettlementMath.reverse(refund.getKey(),ratios,SettlementMath.allocate(order.paid,ratios));
+        channel.returnFunds(no,refundNo,amounts);
         String first = null;
         for (Entry e : entries) {
             var amount = amounts.get(e.party);

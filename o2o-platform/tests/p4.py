@@ -600,6 +600,8 @@ def verify_shared(db):
     verify_gift(db)
     verify_fulfillment(db)
     verify_critical_lifecycle(db)
+    assert db.query(f"SELECT COUNT(*) FROM t_profit_share WHERE order_no='{p3.seed}2' "
+                    "AND TIMESTAMPDIFF(SECOND,created_at,trigger_at)=86400")=="3"
     old,new,winner=p3.referral_evidence
     assert db.query(f"SELECT referrer_id IS NULL FROM t_order WHERE order_no='{old}'")=="1"
     assert db.query(f"SELECT o.referrer_id FROM t_order o JOIN t_referral r ON CAST(r.user_id AS CHAR)=o.user_id "

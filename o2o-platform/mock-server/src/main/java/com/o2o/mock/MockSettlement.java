@@ -74,6 +74,12 @@ public class MockSettlement {
         if (!expected.isEmpty()) throw new BizException(ErrorCode.INVALID_PARAMETER);
     }
 
+    public synchronized Map<String,Object> reconcile(String order) {
+        var execution=executions.get(order);
+        if (execution==null) throw new BizException(ErrorCode.NOT_FOUND);
+        return Map.of("orderNo",order,"shareNo",execution.get("shareNo"),"status","BALANCED");
+    }
+
     public synchronized String rollback(String order,String refund) {
         String id=reversals.get(order+"/"+refund);
         if (id==null) throw new BizException(ErrorCode.INVALID_STATE_TRANSITION);

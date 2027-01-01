@@ -455,12 +455,17 @@ def run(shared=False):
     expect(34,200,0,body=signed)
     assert expect(22,200,0,ids=order_id,role=order_role)["status"]=="COMPLETED"
     for i in (35,36,37,38): call(i)
+    for party in ("WAREHOUSE","MARKET"):
+        merchant=expect(39,200,0,body=dict(orderNo=seed+"3",
+                merchantOnboarding=dict(partyType=party,applicationRef="P3-"+party)))
+        assert merchant["status"]=="ACTIVE" and merchant["merchantId"]
     share = call(39,body=dict(orderNo=seed+"3"))
     event = dict(shareNo=share["shareNo"],orderNo=seed+"3",result="SUCCESS",receivers=share["receivers"])
     wrong = [dict(r) for r in share["receivers"]]
     wrong[0]["amount"],wrong[1]["amount"]=wrong[1]["amount"],wrong[0]["amount"]
     expect(41,400,40001,body=dict(event,receivers=wrong))
     assert call(41,body=event)==expect(41,200,0,body=event)
+    assert expect(39,200,0,body=dict(orderNo=seed+"3",reconcile=True))["status"]=="BALANCED"
     pending = dict(orderNo=seed+"5",refundNo="R202612220000905")
     expect(40,409,40901,body=pending)
     confirmed = dict(pending,amount="29.90",result="SUCCESS")

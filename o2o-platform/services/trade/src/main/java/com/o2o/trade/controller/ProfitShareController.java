@@ -23,18 +23,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProfitShareController {
 
     private final ProfitShareService profitShareService;
+    private final com.o2o.trade.service.MerchantShareChannel channel;
 
-    public ProfitShareController(ProfitShareService profitShareService) {
+    public ProfitShareController(ProfitShareService profitShareService, com.o2o.trade.service.MerchantShareChannel channel) {
+        this.channel=channel;
         this.profitShareService = profitShareService;
     }
 
     @PostMapping("/execute")
     @RequireRole(Role.HQ)
-    public ApiResponse<ProfitShareExecuteResponse> execute(
+    public ApiResponse<?> execute(
             @RequestBody(required = false) ProfitShareExecuteRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestHeader(value = "X-Mock-Skip-Delay", required = false) String skipDelay,
             @RequestHeader(value = "X-Mock-Fail-Provider", required = false) String failProvider) {
+        if (request != null && request.getMerchantOnboarding()!=null) {
+            if (request.isReconcile()) throw new com.o2o.common.BizException(com.o2o.common.ErrorCode.INVALID_PARAMETER);
+            return ApiResponse.ok(channel.onboard(request.getOrderNo(),request.getMerchantOnboarding()));
+        }
+        if (request != null && request.isReconcile()) return ApiResponse.ok(profitShareService.reconcile(request.getOrderNo()));
         return ApiResponse.ok(profitShareService.execute(request, IdempotencyFilter.scopedKey(idempotencyKey, "profit-share/execute"),
                 "true".equalsIgnoreCase(skipDelay), failProvider));
     }

@@ -21,6 +21,7 @@ public class SettlementController {
     private final MockData data;
     private final MockSettlement book;
     private final ScenarioHelper scenario;
+    private final java.util.concurrent.ConcurrentMap<String,String> merchantApplications = new java.util.concurrent.ConcurrentHashMap<>();
 
     public SettlementController(MockData data, ScenarioHelper scenario, MockSettlement book) {
         this.book=book;
@@ -61,6 +62,23 @@ public class SettlementController {
         scenario.check(request, Scenario.TIMEOUT, Scenario.UNAVAILABLE, Scenario.STATE_CONFLICT);
         if (body == null || body.get("orderNo") == null) {
             throw new BizException(ErrorCode.INVALID_PARAMETER, "orderNo is required");
+        }
+        String order=body.get("orderNo").toString();
+        if (body.get("merchantOnboarding") instanceof Map<?,?> application) {
+            if (Boolean.TRUE.equals(body.get("reconcile"))) throw new BizException(ErrorCode.INVALID_PARAMETER);
+            String party=switch (String.valueOf(application.get("partyType"))) {
+                case "WAREHOUSE" -> "WH-1001";
+                case "MARKET" -> "MKT-001";
+                default -> throw new BizException(ErrorCode.INVALID_PARAMETER);
+            };
+            String reference=String.valueOf(application.get("applicationRef"));
+            if (!reference.matches("[A-Za-z0-9_-]{1,64}")) throw new BizException(ErrorCode.INVALID_PARAMETER);
+            String existing=merchantApplications.putIfAbsent(party,reference);
+            if (existing!=null && !existing.equals(reference)) throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT);
+            return ApiResponse.ok(Map.of("orderNo",order,"partyId",party,"merchantId","MCH-"+party,"status","ACTIVE"));
+        }
+        if (Boolean.TRUE.equals(body.get("reconcile"))) {
+            return ApiResponse.ok(book.reconcile(order));
         }
         var result = data.example("postV2ProfitShareExecute");
         return ApiResponse.ok(book.execute(body.get("orderNo").toString(),result));

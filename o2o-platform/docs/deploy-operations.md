@@ -14,7 +14,7 @@ npm --prefix apps/web run build
 
 ## 数据库与缓存
 
-新库执行 infra/sql/schema.sql。联调空库可追加 infra/sql/demo-data.sql。已有库先查实际结构与部署版本，按顺序执行尚未应用的 upgrade-p4.sql、upgrade-m04.sql、upgrade-m07.sql、upgrade-m10.sql。M10 索引迁移前核对订单与清分主体的重复记录。MySQL DDL 会提交，先在恢复出的预发副本验证脚本。应用账号使用业务库读写权限，DDL 使用单独账号。
+新库执行 infra/sql/schema.sql。联调空库可追加 infra/sql/demo-data.sql。已有库先查实际结构与部署版本，按顺序执行尚未应用的 upgrade-p4.sql、upgrade-m04.sql、upgrade-m07.sql、upgrade-m10.sql、upgrade-m13.sql。M10 索引迁移前核对订单与清分主体的重复记录。MySQL DDL 会提交，先在恢复出的预发副本验证脚本。应用账号使用业务库读写权限，DDL 使用单独账号。
 
 四个服务用 mysql 配置连接同一个 MySQL 库，设置 O2O_DB_URL、O2O_DB_USER、O2O_DB_PASSWORD。URL 设置 serverTimezone=Asia/Shanghai，JVM 使用相同时间区和同步时钟。生产规模配置需按压测确认。
 

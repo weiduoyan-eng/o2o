@@ -9,7 +9,7 @@ b,a{color:#07665d}code,pre{font:14px/1.6 Consolas,monospace}pre{background:#1024
 input{width:100%;box-sizing:border-box;padding:14px;border:1px solid #b3c7da;border-radius:8px}
 nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 </style><main><small>同城闪送 O2O　/　开发与联调</small>
-<h1>接口手册 · 1.12.0</h1>
+<h1>接口手册 · 1.13.0</h1>
 <p>本地 Mock 使用 <code>http://127.0.0.1:8080</code>。下载 <a href="openapi.yaml">OpenAPI 契约</a>。下方按业务域列出所有操作，展开可查字段、约束和请求响应样例。样例中的编号和日期仅用于说明。</p>
 <details open><summary><b>1.2 迁移与调用顺序</b></summary>
 <p>登录获取 token，受保护操作使用 Authorization 请求头，值为 Bearer 加空格和 token。角色以每个操作声明为准。后台使用本地 /mock/token?role=HQ 获取测试令牌。Mock 只在隔离环境使用。</p>
@@ -6225,7 +6225,7 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
 }</pre></details>
 <ul><li>400 · 参数错误 40001 / 回调验签失败 40002</li><li>401 · 登录失效 40101</li><li>404 · 资源或可用仓不存在 40401</li><li>409 · 状态冲突 40901 / 缺货 40902 / 幂等冲突 40903 / 已绑定 40904</li><li>500 · 内部异常 50001</li><li>503 · 三方不可用 50002 / 超时 50003</li><li>403 · 角色不足 40301</li></ul></details>
 <details class="api"><summary><b>POST</b> <code>/api/v2/profit-share/execute</code>　V2 签收 24h 后自动分账（电商收付通）</summary>
-<p>postV2ProfitShareExecute · HQ</p>延迟队列触发，资金原路分给二级商户；重复触发幂等。 允许角色为 HQ。
+<p>postV2ProfitShareExecute · HQ</p>签收满 24 小时后后台扫描并提交分账，HQ 可补触发、提交二级商户进件或核对渠道流水。重复分账复用同一执行号。
 参数<pre>[
   {
     &quot;name&quot;: &quot;Idempotency-Key&quot;,
@@ -6248,6 +6248,30 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
   &quot;properties&quot;: {
     &quot;orderNo&quot;: {
       &quot;type&quot;: &quot;string&quot;
+    },
+    &quot;merchantOnboarding&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;required&quot;: [
+        &quot;partyType&quot;,
+        &quot;applicationRef&quot;
+      ],
+      &quot;properties&quot;: {
+        &quot;partyType&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;enum&quot;: [
+            &quot;WAREHOUSE&quot;,
+            &quot;MARKET&quot;
+          ]
+        },
+        &quot;applicationRef&quot;: {
+          &quot;type&quot;: &quot;string&quot;,
+          &quot;pattern&quot;: &quot;^[A-Za-z0-9_-]{1,64}$&quot;
+        }
+      }
+    },
+    &quot;reconcile&quot;: {
+      &quot;type&quot;: &quot;boolean&quot;,
+      &quot;description&quot;: &quot;读取渠道流水核对结果，不能和进件同时使用&quot;
     }
   }
 }</pre></details>
@@ -6307,50 +6331,106 @@ nav{position:sticky;top:0;background:#f6f8fb;padding:10px 0}small{color:#456381}
           ]
         },
         &quot;data&quot;: {
-          &quot;type&quot;: &quot;object&quot;,
-          &quot;required&quot;: [
-            &quot;shareNo&quot;,
-            &quot;orderNo&quot;,
-            &quot;status&quot;,
-            &quot;triggerAt&quot;,
-            &quot;receivers&quot;
-          ],
-          &quot;properties&quot;: {
-            &quot;shareNo&quot;: {
-              &quot;type&quot;: &quot;string&quot;
-            },
-            &quot;orderNo&quot;: {
-              &quot;type&quot;: &quot;string&quot;
-            },
-            &quot;status&quot;: {
-              &quot;type&quot;: &quot;string&quot;
-            },
-            &quot;triggerAt&quot;: {
-              &quot;type&quot;: &quot;string&quot;
-            },
-            &quot;receivers&quot;: {
-              &quot;type&quot;: &quot;array&quot;,
-              &quot;items&quot;: {
-                &quot;type&quot;: &quot;object&quot;,
-                &quot;required&quot;: [
-                  &quot;partyType&quot;,
-                  &quot;merchantId&quot;,
-                  &quot;amount&quot;
-                ],
-                &quot;properties&quot;: {
-                  &quot;partyType&quot;: {
-                    &quot;type&quot;: &quot;string&quot;
-                  },
-                  &quot;merchantId&quot;: {
-                    &quot;type&quot;: &quot;string&quot;
-                  },
-                  &quot;amount&quot;: {
-                    &quot;type&quot;: &quot;string&quot;
+          &quot;oneOf&quot;: [
+            {
+              &quot;type&quot;: &quot;object&quot;,
+              &quot;required&quot;: [
+                &quot;shareNo&quot;,
+                &quot;orderNo&quot;,
+                &quot;status&quot;,
+                &quot;triggerAt&quot;,
+                &quot;receivers&quot;
+              ],
+              &quot;properties&quot;: {
+                &quot;shareNo&quot;: {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                &quot;orderNo&quot;: {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                &quot;status&quot;: {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                &quot;triggerAt&quot;: {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                &quot;receivers&quot;: {
+                  &quot;type&quot;: &quot;array&quot;,
+                  &quot;items&quot;: {
+                    &quot;type&quot;: &quot;object&quot;,
+                    &quot;required&quot;: [
+                      &quot;partyType&quot;,
+                      &quot;merchantId&quot;,
+                      &quot;amount&quot;
+                    ],
+                    &quot;properties&quot;: {
+                      &quot;partyType&quot;: {
+                        &quot;type&quot;: &quot;string&quot;
+                      },
+                      &quot;merchantId&quot;: {
+                        &quot;type&quot;: &quot;string&quot;
+                      },
+                      &quot;amount&quot;: {
+                        &quot;type&quot;: &quot;string&quot;
+                      }
+                    }
                   }
                 }
               }
+            },
+            {
+              &quot;type&quot;: &quot;object&quot;,
+              &quot;required&quot;: [
+                &quot;orderNo&quot;,
+                &quot;partyId&quot;,
+                &quot;merchantId&quot;,
+                &quot;status&quot;
+              ],
+              &quot;properties&quot;: {
+                &quot;orderNo&quot;: {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                &quot;partyId&quot;: {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                &quot;merchantId&quot;: {
+                  &quot;type&quot;: &quot;string&quot;,
+                  &quot;nullable&quot;: true
+                },
+                &quot;status&quot;: {
+                  &quot;type&quot;: &quot;string&quot;,
+                  &quot;enum&quot;: [
+                    &quot;PENDING&quot;,
+                    &quot;ACTIVE&quot;,
+                    &quot;REJECTED&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;type&quot;: &quot;object&quot;,
+              &quot;required&quot;: [
+                &quot;orderNo&quot;,
+                &quot;shareNo&quot;,
+                &quot;status&quot;
+              ],
+              &quot;properties&quot;: {
+                &quot;orderNo&quot;: {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                &quot;shareNo&quot;: {
+                  &quot;type&quot;: &quot;string&quot;
+                },
+                &quot;status&quot;: {
+                  &quot;type&quot;: &quot;string&quot;,
+                  &quot;enum&quot;: [
+                    &quot;BALANCED&quot;,
+                    &quot;MISMATCH&quot;
+                  ]
+                }
+              }
             }
-          }
+          ]
         }
       }
     }

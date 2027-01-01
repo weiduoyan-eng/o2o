@@ -26,9 +26,11 @@ public class ProfitShareCallbackApplyService {
     private static final List<String> SECONDARY_PARTIES = List.of("WAREHOUSE", "MARKET");
 
     private final JdbcTemplate jdbc;
+    private final MerchantShareChannel channel;
     private final ObjectMapper objectMapper;
 
-    public ProfitShareCallbackApplyService(JdbcTemplate jdbc, ObjectMapper objectMapper) {
+    public ProfitShareCallbackApplyService(JdbcTemplate jdbc, ObjectMapper objectMapper, MerchantShareChannel channel) {
+        this.channel=channel;
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
     }
@@ -57,7 +59,16 @@ public class ProfitShareCallbackApplyService {
             reject(logId, shareNo, resolvedOrder, "ORDER_MISMATCH", rawJson, true);
             return;
         }
+        if (exec!=null && "FAIL".equals(result)) {
+            Integer confirmed=jdbc.queryForObject("SELECT COUNT(*) FROM t_callback_log WHERE callback_type='PROFIT_SHARE' "
+                    + "AND share_no=? AND result='SUCCESS' AND status='APPLIED'",Integer.class,exec.shareNo());
+            if (confirmed!=null && confirmed>0) {
+                reject(logId,shareNo,resolvedOrder,"SHARE_ALREADY_CONFIRMED",rawJson,false);
+                return;
+            }
+        }
         List<ShareRow> active = loadActiveShares(shareNo, resolvedOrder);
+        if (exec!=null) active=active.stream().filter(row -> SECONDARY_PARTIES.contains(row.partyType())).toList();
         if (active.isEmpty()) {
             reject(logId, shareNo, resolvedOrder, "SHARE_NOT_FOUND", rawJson, true);
             return;
@@ -68,6 +79,10 @@ public class ProfitShareCallbackApplyService {
             return;
         }
 
+        if (channel.enabled() && exec!=null && "SUCCESS".equals(result) && receiversDigest.isEmpty()) {
+            reject(logId,shareNo,actualOrder,"AMOUNT_MISMATCH",rawJson,false);
+            return;
+        }
         if (!receiversDigest.isEmpty()) {
             BigDecimal expected = expectedReceiversAmount(exec, active);
             BigDecimal provided = sumReceivers(receiversDigest);
@@ -86,15 +101,6 @@ public class ProfitShareCallbackApplyService {
             jdbc.update("UPDATE t_profit_share SET status = ?, callback_status = ?, callback_at = ?, "
                             + "callback_raw = ? WHERE id = ?",
                     status, callbackStatus, ts, rawJson, share.id());
-            if ("SUCCESS".equals(result)) {
-                jdbc.update("UPDATE t_settlement_ledger SET status = 'LEDGERED' "
-                                + "WHERE order_no = ? AND party_type = ? AND status IN ('PENDING', 'LEDGERED', 'FAILED')",
-                        share.orderNo(), share.partyType());
-            } else {
-                jdbc.update("UPDATE t_settlement_ledger SET status = 'FAILED' "
-                                + "WHERE order_no = ? AND party_type = ? AND status = 'LEDGERED'",
-                        share.orderNo(), share.partyType());
-            }
         }
         if (exec != null) {
             jdbc.update("UPDATE t_profit_share_execution SET status = ? WHERE id = ?",
@@ -196,12 +202,12 @@ public class ProfitShareCallbackApplyService {
         String sql = "SELECT id, order_no, share_no, status, receivers_json FROM t_profit_share_execution ";
         List<ExecutionRow> rows;
         if (shareNo != null && !shareNo.isEmpty()) {
-            rows = jdbc.query(sql + "WHERE share_no = ?",
+            rows = jdbc.query(sql + "WHERE share_no = ? FOR UPDATE",
                     (rs, n) -> new ExecutionRow(rs.getLong("id"), rs.getString("order_no"),
                             rs.getString("share_no"), rs.getString("status"), rs.getString("receivers_json")),
                     shareNo);
         } else if (orderNo != null && !orderNo.isEmpty()) {
-            rows = jdbc.query(sql + "WHERE order_no = ? ORDER BY id DESC LIMIT 1",
+            rows = jdbc.query(sql + "WHERE order_no = ? ORDER BY id DESC LIMIT 1 FOR UPDATE",
                     (rs, n) -> new ExecutionRow(rs.getLong("id"), rs.getString("order_no"),
                             rs.getString("share_no"), rs.getString("status"), rs.getString("receivers_json")),
                     orderNo);

@@ -22,6 +22,7 @@ steps=[
     ("dual-contract",python+["tests/p3.py"],root),
     ("mysql-redis-e2e",python+["tests/p4.py"],root),
     ("sandbox-channels",python+["tests/m11.py"],root),
+    ("sandbox-settlement",python+["tests/m13.py"],root),
 ]
 results=[]
 for name,command,work in steps:

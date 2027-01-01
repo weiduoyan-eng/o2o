@@ -30,6 +30,7 @@ import java.util.Map;
 public class ProfitShareService {
 
     private final SettlementBook book;
+    private final MerchantShareChannel channel;
     private static final List<String> SECONDARY_PARTIES = List.of("WAREHOUSE", "MARKET");
 
     private final JdbcTemplate jdbc;
@@ -37,8 +38,9 @@ public class ProfitShareService {
     private final StatusLogRecorder statusLogRecorder;
 
     public ProfitShareService(JdbcTemplate jdbc, ObjectMapper objectMapper,
-                              StatusLogRecorder statusLogRecorder, SettlementBook book) {
+                              StatusLogRecorder statusLogRecorder, SettlementBook book, MerchantShareChannel channel) {
         this.book = book;
+        this.channel=channel;
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.statusLogRecorder = statusLogRecorder;
@@ -61,7 +63,7 @@ public class ProfitShareService {
             if (!orderNo.equals(existing.getOrderNo())) throw new BizException(ErrorCode.IDEMPOTENCY_CONFLICT);
             return existing;
         }
-        existing = findExecutionByOrder(orderNo);
+        existing = findExecutionByOrder(orderNo,false);
         if (existing != null) {
             return existing;
         }
@@ -74,6 +76,8 @@ public class ProfitShareService {
         if (orders.isEmpty()) {
             throw new BizException(ErrorCode.NOT_FOUND, "order not found: " + orderNo);
         }
+        existing=findExecutionByOrder(orderNo,true);
+        if (existing!=null) return existing;
         String orderStatus = orders.get(0).status();
         if (!"COMPLETED".equals(orderStatus) && !"REFUNDED".equals(orderStatus)) {
             throw new BizException(ErrorCode.INVALID_STATE_TRANSITION,
@@ -100,7 +104,7 @@ public class ProfitShareService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        if (!skipDelay) {
+        if (!skipDelay || channel.enabled()) {
             Timestamp earliest = pendingSecondary.stream()
                     .map(ShareRow::triggerAt)
                     .max(Timestamp::compareTo)
@@ -116,17 +120,31 @@ public class ProfitShareService {
             throw new BizException(ErrorCode.THIRD_PARTY_UNAVAILABLE, "mock profit-share provider unavailable");
         }
 
-        String shareNo = BusinessNumber.next("PS-");
+        String shareNo = "PS-"+java.util.UUID.nameUUIDFromBytes(orderNo.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString().replace("-","").substring(0,29);
         List<ProfitShareReceiver> receivers = new ArrayList<>();
         for (ShareRow share : pendingSecondary) {
-            String merchantId = "MCH-" + (share.partyId() == null ? share.partyType() : share.partyId());
+            String merchantId = channel.receiver(share.partyId());
             receivers.add(new ProfitShareReceiver(share.partyType(), merchantId, money(share.amount())));
-            jdbc.update("UPDATE t_profit_share SET status = 'SHARED' WHERE id = ?", share.id());
+
         }
-        ProfitShareExecuteResponse response = recordExecution(orderNo, key, shareNo, receivers, "SUCCESS");
+        channel.submit(orderNo,shareNo,receivers);
+        String status=channel.enabled() ? "SUBMITTED" : "SUCCESS";
+        for (ShareRow share : pendingSecondary) {
+            jdbc.update("UPDATE t_profit_share SET merchant_id=?,status=? WHERE id=?",
+                    channel.receiver(share.partyId()),channel.enabled()?"PENDING":"SHARED",share.id());
+        }
+        ProfitShareExecuteResponse response = recordExecution(orderNo, key, shareNo, receivers, status);
         statusLogRecorder.record(orderNo, orderStatus, orderStatus, "SYSTEM",
                 "V2 自动分账 " + shareNo + " 已提交，二级商户 " + receivers.size() + " 笔，金额按订单快照比例");
         return response;
+    }
+
+    @Transactional(readOnly=true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Map<String,Object> reconcile(String orderNo) {
+        var result = new java.util.LinkedHashMap<>(channel.reconcile(orderNo));
+        if (!"BALANCED".equals(book.check(orderNo))) result.put("status","MISMATCH");
+        return result;
     }
 
     @Transactional
@@ -162,10 +180,10 @@ public class ProfitShareService {
         return list.isEmpty() ? null : list.get(0);
     }
 
-    private ProfitShareExecuteResponse findExecutionByOrder(String orderNo) {
+    private ProfitShareExecuteResponse findExecutionByOrder(String orderNo, boolean lock) {
         List<ProfitShareExecuteResponse> list = jdbc.query(
                 "SELECT order_no, share_no, status, receivers_json FROM t_profit_share_execution "
-                        + "WHERE order_no = ?",
+                        + "WHERE order_no = ?" + (lock ? " FOR UPDATE" : ""),
                 (rs, n) -> decode(rs.getString("order_no"), rs.getString("share_no"),
                         rs.getString("status"), rs.getString("receivers_json")),
                 orderNo);

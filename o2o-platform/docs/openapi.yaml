@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 同城闪送 O2O 系统开放接口
-  version: 1.12.0
+  version: 1.13.0
   description: 同城闪送联调契约。POST 写请求按主体、路径、UUID 去重 24h，失败可重试，同键异参返回 40903。回调按事件去重。状态依赖样例由 tests/mock_acceptance.py 按业务顺序执行，联调说明见 docs/m10-delivery.md。
   contact:
     name: 乙方技术总包
@@ -2738,7 +2738,7 @@ paths:
       tags:
       - 清分与分账
       summary: V2 签收 24h 后自动分账（电商收付通）
-      description: 延迟队列触发，资金原路分给二级商户；重复触发幂等。 允许角色为 HQ。
+      description: 签收满 24 小时后后台扫描并提交分账，HQ 可补触发、提交二级商户进件或核对渠道流水。重复分账复用同一执行号。
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -2752,6 +2752,15 @@ paths:
               properties:
                 orderNo:
                   type: string
+                merchantOnboarding:
+                  type: object
+                  required: [partyType, applicationRef]
+                  properties:
+                    partyType: {type: string, enum: [WAREHOUSE, MARKET]}
+                    applicationRef: {type: string, pattern: '^[A-Za-z0-9_-]{1,64}$'}
+                reconcile:
+                  type: boolean
+                  description: 读取渠道流水核对结果，不能和进件同时使用
             example:
               orderNo: O202612220000903
       responses:
@@ -6013,6 +6022,22 @@ components:
           type: string
           nullable: true
     PostV2ProfitShareExecuteResult:
+      oneOf:
+      - $ref: '#/components/schemas/ProfitShareSubmission'
+      - type: object
+        required: [orderNo, partyId, merchantId, status]
+        properties:
+          orderNo: {type: string}
+          partyId: {type: string}
+          merchantId: {type: string, nullable: true}
+          status: {type: string, enum: [PENDING, ACTIVE, REJECTED]}
+      - type: object
+        required: [orderNo, shareNo, status]
+        properties:
+          orderNo: {type: string}
+          shareNo: {type: string}
+          status: {type: string, enum: [BALANCED, MISMATCH]}
+    ProfitShareSubmission:
       type: object
       required:
       - shareNo

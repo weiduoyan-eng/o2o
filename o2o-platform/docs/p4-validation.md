@@ -2,13 +2,14 @@
 
 本地集成验收通过。身份、地理、商品服务各启动一个实例，交易服务启动两个独立 JVM。五个进程共用临时 MySQL 8.4.9、Redis 5.0.14.1 和测试 JWT 签名配置。业务接口直接通过 HTTP 调用，未启动 Mock Server。微信、地图和外部资金、配送链路使用开发适配器或测试签名事件。
 
-[逐接口矩阵](p4-matrix.md) 记录 56 个操作，共 565 次请求。基础流程 407 次，扩展场景 158 次。307 次返回 200，257 次为预期的 4xx，另一次为主动停止 Redis 后预期的 503。每个操作至少通过一个成功用例及 OpenAPI 响应校验。矩阵只在断言全部通过后生成。请求数不含启动时领取测试令牌。
+[逐接口矩阵](p4-matrix.md) 记录 56 个操作，共 572 次请求。基础流程 410 次，扩展场景 162 次。314 次返回 200，257 次为预期的 4xx，另一次为主动停止 Redis 后预期的 503。每个操作至少通过一个成功用例及 OpenAPI 响应校验。矩阵只在断言全部通过后生成。请求数不含启动时领取测试令牌。
 
 ## 关键断言
 
 | 场景 | 验证结果 |
 |---|---|
 | 身份与归因 | 登录令牌可用于交易，订单归因快照与用户、首次绑定记录一致 |
+| [M13 电商收付通](m13-commerce-pay.md) | 24 小时到期分账、重复回调、原渠道回退及账务核对通过 |
 | [M12 交付验收](m12-acceptance.md) | 超时关闭与库存还原、支付和取消竞争、配送签收、清分和退款贯通 |
 | [M11 第三方适配](m11-channels.md) | 独立回环沙箱 16 次请求，覆盖四类渠道、超时、降级、补发和双实例重放 |
 | [M10 数据库和接口](m10-delivery.md) | 空库 34 张表、演示订单关联、重复清分拦截、四类回调签名时间窗通过 |
@@ -43,11 +44,11 @@ python -X utf8 tests/p3.py
 python -X utf8 tests/mock_acceptance.py
 ~~~
 
-[P4 脚本](../tests/p4.py) 绑定回环随机端口，随机生成临时密码，核对数据目录，创建仅有业务库读写权限的应用账号。建表后加载独立演示数据，验证六张历史订单的关联。退出时关闭子进程、清理临时库，日志保留在 target/p4。其余两项回归分别通过 H2 业务 399 次、Mock 409 次和独立 Mock 检查 288 次。
+[P4 脚本](../tests/p4.py) 绑定回环随机端口，随机生成临时密码，核对数据目录，创建仅有业务库读写权限的应用账号。建表后加载独立演示数据，验证六张历史订单的关联。退出时关闭子进程、清理临时库，日志保留在 target/p4。其余两项回归分别通过 H2 业务 402 次、Mock 412 次和独立 Mock 检查 288 次。
 
 ## 接入已有环境
 
-新库使用 [schema.sql](../infra/sql/schema.sql)。联调空库另执行 [demo-data.sql](../infra/sql/demo-data.sql)。旧库先备份并确认表结构，评估索引重建及锁表时间，再按 [upgrade-p4.sql](../infra/sql/upgrade-p4.sql) 变更，再应用 [M04 增量脚本](../infra/sql/upgrade-m04.sql)。已有库按已部署版本依次应用未执行的 M04、M07、M10 增量脚本。MySQL DDL 自动提交。本轮没有对存量业务库执行迁移。历史订单的归因不做推断回填。
+新库使用 [schema.sql](../infra/sql/schema.sql)。联调空库另执行 [demo-data.sql](../infra/sql/demo-data.sql)。旧库先备份并确认表结构，评估索引重建及锁表时间，再按 [upgrade-p4.sql](../infra/sql/upgrade-p4.sql) 变更，再应用 [M04 增量脚本](../infra/sql/upgrade-m04.sql)。已有库按已部署版本依次应用未执行的 M04、M07、M10、M13 增量脚本。MySQL DDL 自动提交。本轮没有对存量业务库执行迁移。历史订单的归因不做推断回填。
 
 - 四个服务使用 mysql 配置，统一设置 O2O_DB_URL、O2O_DB_USER、O2O_DB_PASSWORD 和 JWT 签名配置。各实例设置 O2O_IDEMPOTENCY_REDIS_ENABLED=true，统一设置 O2O_IDEMPOTENCY_REDIS_HOST、O2O_IDEMPOTENCY_REDIS_PORT、O2O_IDEMPOTENCY_REDIS_PASSWORD。同环境共用 O2O_IDEMPOTENCY_REDIS_PREFIX，跨环境分开。默认关闭分布式模式，保留 H2 和 Mock 的本地开发方式。
 - 各交易 JVM 分配不同的 O2O_TRADE_NODE，范围 0 至 1023，本次使用 1、2。启动检查取值范围，部署方负责节点编号唯一和时钟同步。

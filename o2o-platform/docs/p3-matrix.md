@@ -42,7 +42,7 @@
 |36|trade|`GET /api/v1/settlements/summary`|4|4|通过|一致|
 |37|trade|`GET /api/v1/settlements/statements`|4|4|通过|一致|
 |38|trade|`POST /api/v1/settlements/statements/export`|7|7|通过|一致|
-|39|trade|`POST /api/v2/profit-share/execute`|7|6|通过|一致|
+|39|trade|`POST /api/v2/profit-share/execute`|10|9|通过|一致|
 |40|trade|`POST /api/v2/profit-share/rollback`|9|9|通过|一致|
 |41|trade|`POST /api/v2/callbacks/profit-share`|11|11|通过|一致|
 |42|geo|`GET /api/v1/admin/warehouses`|3|3|通过|一致|
